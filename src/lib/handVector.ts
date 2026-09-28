@@ -29,9 +29,7 @@ export function normalizeLandmarks(landmarks: NormalizedLandmark[]): number[] {
 }
 
 /** Euclidean distance from the wrist to the middle-finger MCP knuckle — a
- * roughly constant "bone length" reference usable to cancel out hand size
- * in pixels, which otherwise varies with camera resolution and the signer's
- * distance from the camera. */
+ * roughly constant "bone length" reference. */
 function handSpan(points: { x: number; y: number }[]): number {
   const wrist = points[WRIST]
   const mid = points[MIDDLE_MCP]
@@ -40,15 +38,27 @@ function handSpan(points: { x: number; y: number }[]): number {
 }
 
 /**
- * Same as {@link normalizeLandmarks}, but additionally divides by hand span
- * — genuine scale invariance, not just cosine similarity's built-in
- * invariance to a single *uniform* scalar. This matters specifically for
- * word matching: AIHub's studio camera and a learner's webcam put the hand
- * at very different apparent sizes (different resolution, different
- * distance from the lens), and that difference isn't just an overall
- * magnitude change — MediaPipe's per-axis (x/width, y/height) normalization
- * makes it anisotropic, which distorts the hand's shape in vector space
- * unless both sides are re-scaled to a common, hand-intrinsic unit first.
+ * Same as {@link normalizeLandmarks}, but additionally divides by hand span.
+ *
+ * NOTE on what this does and doesn't fix: cosine similarity already ignores
+ * a single uniform scalar applied to an entire vector, so dividing a whole
+ * *frame* by one span value does not, by itself, correct for a live
+ * camera's resolution/distance differing from AIHub's studio camera — that
+ * mismatch is anisotropic (MediaPipe normalizes x by frame width and y by
+ * frame height separately, two different divisors), and per-frame division
+ * by a single scalar can't undo an anisotropic distortion. Measured this
+ * directly: a synthetic same-camera-vs-different-camera DTW test scored
+ * ~99.5/100 either way.
+ *
+ * What this DOES help with is *within* a single recording: the hand's
+ * apparent size drifts a little frame to frame as the signer's hand moves
+ * closer to or further from the camera during the sign, and MediaPipe's
+ * tracking jitters the span slightly too — dividing each frame by its own
+ * span keeps frames comparable to each other despite that drift, which the
+ * plain wrist-relative version doesn't. Real but modest (~0.5pt score
+ * improvement in testing); kept for that reason, not as a fix for the
+ * camera-to-camera scale gap (a true fix for that needs the live frame's
+ * actual pixel width/height, not implemented here — see conversation notes).
  */
 export function normalizeLandmarksScaled(landmarks: NormalizedLandmark[]): number[] {
   const wrist = landmarks[WRIST]

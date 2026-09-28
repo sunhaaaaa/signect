@@ -10,14 +10,15 @@ const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 4px solid
+  border-radius: ${({ theme }) => theme.radius.lg};
+  box-shadow: 0 0 0 4px
     ${({ $status, theme }) =>
       $status === 'correct'
         ? theme.colors.success
         : $status === 'incorrect'
           ? theme.colors.error
-          : theme.colors.outline};
-  transition: border-color 0.15s steps(1);
+          : 'transparent'};
+  transition: box-shadow 0.2s ease;
 `
 
 const Video = styled.video`
@@ -42,11 +43,11 @@ const LiveBadge = styled.span`
   left: 10px;
   z-index: 2;
   background: ${({ theme }) => theme.colors.error};
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.pill};
   color: white;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 11px;
-  padding: 4px 8px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  padding: 4px 10px;
 `
 
 const StatusBadge = styled.span`
@@ -55,11 +56,11 @@ const StatusBadge = styled.span`
   right: 10px;
   z-index: 2;
   background: rgba(0, 0, 0, 0.55);
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.pill};
   color: #f1f1f5;
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 10px;
 `
 
 const FooterBadgeSlot = styled.div`
@@ -71,7 +72,7 @@ const FooterBadgeSlot = styled.div`
 
 const Placeholder = styled.div`
   color: #9aa0c3;
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   text-align: center;
   padding: 0 16px;
   display: flex;

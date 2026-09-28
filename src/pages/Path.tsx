@@ -1,26 +1,88 @@
 import { useEffect, useMemo, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
 import { loadProgress, type ProgressData } from '../lib/progressStore'
 
+const StatCard = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space.md};
+  background: ${({ theme }) => theme.colors.surface};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  box-shadow: ${({ theme }) => theme.shadow.card};
+  padding: ${({ theme }) => theme.space.lg};
+  margin-bottom: ${({ theme }) => theme.space.xl};
+`
+
+const LevelBlock = styled.div``
+
+const LevelLabel = styled.div`
+  font-size: ${({ theme }) => theme.fontSize.label};
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-weight: 700;
+`
+
 const LevelBig = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: clamp(32px, 9vw, 56px);
-  text-align: center;
+  font-weight: 900;
+  font-size: ${({ theme }) => theme.fontSize.display};
   color: ${({ theme }) => theme.colors.primaryDark};
-  text-shadow: 4px 4px 0 ${({ theme }) => theme.colors.outline};
-  margin: 8px 0 28px;
 `
 
 const PathTrack = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px 0 40px;
+  padding: ${({ theme }) => theme.space.lg} 0 ${({ theme }) => theme.space.xxl};
+`
+
+// Sits on whichever side of the node has more room: the zigzag offset
+// ([0,46,0,-46] on PathNodeButton) can already push the current node toward
+// one edge of the content column, so anchoring the pill to a fixed side
+// (always right) could shove it past the column edge on some widths. Picking
+// the side opposite the node's own shift keeps it pulling back toward center
+// instead of compounding the offset.
+const StartPill = styled.button<{ $side: 'left' | 'right' }>`
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.md};
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.label};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.gold};
+  color: ${({ theme }) => theme.colors.text};
+  box-shadow: ${({ theme }) => theme.shadow.glowGold};
+
+  ${({ $side, theme }) =>
+    $side === 'right'
+      ? css`
+          left: 100%;
+          margin-left: ${theme.space.sm};
+        `
+      : css`
+          right: 100%;
+          margin-right: ${theme.space.sm};
+        `}
+
+  @media (max-width: 480px) {
+    left: 50%;
+    right: auto;
+    top: 100%;
+    transform: translateX(-50%);
+    margin-left: 0;
+    margin-right: 0;
+    margin-top: ${({ theme }) => theme.space.xs};
+  }
 `
 
 const PathRowWrap = styled.div`
@@ -32,6 +94,7 @@ const PathRowWrap = styled.div`
 const PathConnector = styled.div<{ $filled: boolean }>`
   width: 4px;
   height: 22px;
+  border-radius: 2px;
   background: ${({ theme, $filled }) => ($filled ? theme.colors.accent : theme.colors.border)};
 `
 
@@ -44,54 +107,50 @@ const PathNodeButton = styled.button<{ $state: 'done' | 'current' | 'locked' }>`
   width: 66px;
   height: 66px;
   flex-shrink: 0;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border-radius: 50%;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 20px;
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.title};
   background: ${({ theme, $state }) =>
     $state === 'done' ? theme.colors.accent : $state === 'current' ? theme.colors.gold : theme.colors.surface};
-  color: ${({ theme, $state }) => ($state === 'done' ? '#fff' : theme.colors.outline)};
-  box-shadow: ${({ theme, $state }) => ($state === 'locked' ? 'none' : theme.shadow.cardSm)};
+  color: ${({ theme, $state }) => ($state === 'done' ? '#fff' : theme.colors.text)};
+  box-shadow: ${({ theme, $state }) =>
+    $state === 'locked' ? 'none' : $state === 'current' ? theme.shadow.glowGold : theme.shadow.cardSm};
   opacity: ${({ $state }) => ($state === 'locked' ? 0.45 : 1)};
   cursor: ${({ $state }) => ($state === 'locked' ? 'not-allowed' : 'pointer')};
-  transition:
-    transform 0.06s steps(1),
-    box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
   &:active:not(:disabled) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.92);
   }
 `
 
-// NOT a child of PathNodeButton — that button's clip-path clips its own
-// content box, so a badge positioned outside its bounds would get cut off.
-// Sits on NodeWrap instead, which isn't clipped.
 const DoneBadge = styled.span`
   position: absolute;
-  top: -8px;
-  right: -8px;
+  top: -6px;
+  right: -6px;
   z-index: 1;
   width: 22px;
   height: 22px;
   border-radius: 50%;
   background: ${({ theme }) => theme.colors.success};
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  box-shadow: 0 2px 6px rgba(22, 22, 29, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: #fff;
 `
 
 const MoreNote = styled.p`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
   text-align: center;
-  margin: 8px 0 0;
+  margin: ${({ theme }) => theme.space.xs} 0 0;
 `
 
 // Rendering all ~500 nodes at once is wasted work for a path the learner
@@ -131,42 +190,55 @@ export default function Path() {
   const visible = levelPath.nodes.slice(start, end)
   const remaining = levelPath.nodes.length - end
 
+  const currentNode = levelPath.nodes[levelPath.currentIndex]
+
   return (
     <>
-      <LevelBig>Lv.{levelPath.level}</LevelBig>
+      <StatCard>
+        <LevelBlock>
+          <LevelLabel>현재 레벨</LevelLabel>
+          <LevelBig>Lv.{levelPath.level}</LevelBig>
+        </LevelBlock>
+        {currentNode && (
+          <Button onClick={() => navigate(`/lesson/${currentNode.index}`)}>다음 레슨 시작</Button>
+        )}
+      </StatCard>
 
-      <Card>
-        <PathTrack>
-          {visible.map((node, i) => {
-            const globalIndex = start + i
-            const state: 'done' | 'current' | 'locked' =
-              node.done ? 'done' : globalIndex === levelPath.currentIndex ? 'current' : 'locked'
-            const clickable = state !== 'locked'
-            const offset = [0, 46, 0, -46][globalIndex % 4]
+      <PathTrack>
+        {visible.map((node, i) => {
+          const globalIndex = start + i
+          const state: 'done' | 'current' | 'locked' =
+            node.done ? 'done' : globalIndex === levelPath.currentIndex ? 'current' : 'locked'
+          const clickable = state !== 'locked'
+          const offset = [0, 46, 0, -46][globalIndex % 4]
 
-            return (
-              <PathRowWrap key={node.id}>
-                {i > 0 && <PathConnector $filled={visible[i - 1].done} />}
-                <div style={{ transform: `translateX(${offset}px)`, marginBottom: 24 }}>
-                  <NodeWrap>
-                    <PathNodeButton
-                      type="button"
-                      $state={state}
-                      disabled={!clickable}
-                      onClick={() => clickable && navigate(`/lesson/${node.index}`)}
-                      title={clickable ? `레슨 ${node.index} 시작하기` : '이전 레슨을 먼저 완료하세요'}
-                    >
-                      {node.index}
-                    </PathNodeButton>
-                    {state === 'done' && <DoneBadge>✓</DoneBadge>}
-                  </NodeWrap>
-                </div>
-              </PathRowWrap>
-            )
-          })}
-          {remaining > 0 && <MoreNote>+ {remaining}개 레슨 더 (계속 진행하면 나타납니다)</MoreNote>}
-        </PathTrack>
-      </Card>
+          return (
+            <PathRowWrap key={node.id}>
+              {i > 0 && <PathConnector $filled={visible[i - 1].done} />}
+              <div style={{ transform: `translateX(${offset}px)`, marginBottom: 24 }}>
+                <NodeWrap>
+                  <PathNodeButton
+                    type="button"
+                    $state={state}
+                    disabled={!clickable}
+                    onClick={() => clickable && navigate(`/lesson/${node.index}`)}
+                    title={clickable ? `레슨 ${node.index} 시작하기` : '이전 레슨을 먼저 완료하세요'}
+                  >
+                    {node.index}
+                  </PathNodeButton>
+                  {state === 'done' && <DoneBadge>✓</DoneBadge>}
+                  {state === 'current' && (
+                    <StartPill $side={offset > 0 ? 'left' : 'right'} onClick={() => navigate(`/lesson/${node.index}`)}>
+                      시작하기
+                    </StartPill>
+                  )}
+                </NodeWrap>
+              </div>
+            </PathRowWrap>
+          )
+        })}
+        {remaining > 0 && <MoreNote>+ {remaining}개 레슨 더 (계속 진행하면 나타납니다)</MoreNote>}
+      </PathTrack>
     </>
   )
 }

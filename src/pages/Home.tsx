@@ -3,20 +3,16 @@ import styled, { keyframes } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { PixelMascot } from '../components/brand/PixelMascot'
-import { PixelCloud, PixelCoin, PixelBush, PixelFlower, PixelTree } from '../components/brand/PixelDecor'
+import { Logo } from '../components/brand/Logo'
+import { PixelGlyph, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { loadProgress, type ProgressData } from '../lib/progressStore'
 import { buildLevelPath } from '../lib/levelPath'
 import { resolveEquippedItems, resolvedToMascotProps } from '../lib/mascotItems'
 
-const blink = keyframes`
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-`
-
 const float = keyframes`
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+  50% { transform: translateY(-12px); }
 `
 
 const walkBob = keyframes`
@@ -30,10 +26,14 @@ const Screen = styled.section`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  padding: 24px 0 90px;
+  min-height: 72vh;
+  padding: 48px ${({ theme }) => theme.space.xl} 60px;
   text-align: center;
   overflow: hidden;
+
+  @media (max-width: 480px) {
+    padding: 32px ${({ theme }) => theme.space.md} 48px;
+  }
 `
 
 const Sky = styled.div`
@@ -43,25 +43,31 @@ const Sky = styled.div`
   z-index: 0;
 `
 
-const Floaty = styled.div<{ $top?: string; $left?: string; $right?: string; $bottom?: string; $delay?: string }>`
+const Dot = styled.div<{
+  $size: number
+  $color: string
+  $top?: string
+  $left?: string
+  $right?: string
+  $bottom?: string
+  $delay?: string
+}>`
   position: absolute;
+  width: ${({ $size }) => $size}px;
+  height: ${({ $size }) => $size}px;
+  border-radius: 50%;
+  background: ${({ $color }) => $color};
   top: ${({ $top }) => $top ?? 'auto'};
   left: ${({ $left }) => $left ?? 'auto'};
   right: ${({ $right }) => $right ?? 'auto'};
   bottom: ${({ $bottom }) => $bottom ?? 'auto'};
   animation: ${float} 3.6s ease-in-out infinite;
   animation-delay: ${({ $delay }) => $delay ?? '0s'};
+  opacity: 0.55;
 
   @media (max-width: 640px) {
     display: none;
   }
-`
-
-const Sparkle = styled.span<{ $size?: string }>`
-  display: inline-block;
-  font-size: ${({ $size }) => $size ?? '22px'};
-  color: ${({ theme }) => theme.colors.gold};
-  animation: ${blink} 1.3s steps(1) infinite;
 `
 
 const RoamLayer = styled.div`
@@ -91,18 +97,19 @@ const Content = styled.div`
   align-items: center;
 `
 
-const Title = styled.h1`
-  font-size: clamp(32px, 9vw, 56px);
-  margin: 16px 0 28px;
-  color: ${({ theme }) => theme.colors.primaryDark};
-  text-shadow: 4px 4px 0 ${({ theme }) => theme.colors.outline};
+const HeroLogo = styled.div`
+  margin-bottom: 12px;
+
+  @media (max-width: 480px) {
+    transform: scale(0.82);
+  }
 `
 
-const Star = styled.span`
-  display: inline-block;
-  color: ${({ theme }) => theme.colors.gold};
-  animation: ${blink} 1.1s steps(1) infinite;
-  text-shadow: none;
+const Tagline = styled.p`
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.textMuted};
+  margin: 0 0 32px;
 `
 
 const Actions = styled.div`
@@ -114,21 +121,47 @@ const Actions = styled.div`
 
 const SearchForm = styled.form`
   display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   max-width: 420px;
-  margin: 0 0 20px;
+  margin: 0 0 ${({ theme }) => theme.space.lg};
+  padding: 6px 8px 6px 18px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+`
+
+const SearchIcon = styled.span`
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.2px solid ${({ theme }) => theme.colors.textMuted};
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    width: 7px;
+    height: 2.2px;
+    background: ${({ theme }) => theme.colors.textMuted};
+    border-radius: 2px;
+    right: -6px;
+    bottom: -1px;
+    transform: rotate(45deg);
+  }
 `
 
 const SearchInput = styled.input`
   flex: 1;
   min-width: 0;
-  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  padding: 10px 0;
   font-family: ${({ theme }) => theme.fonts.body};
-  font-size: 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  border-right: none;
-  background: ${({ theme }) => theme.colors.surface};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.text};
 
   &::placeholder {
     color: ${({ theme }) => theme.colors.textMuted};
@@ -141,73 +174,99 @@ const SearchInput = styled.input`
 
 const SearchButton = styled.button`
   flex-shrink: 0;
-  padding: 0 18px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 13px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.label};
   background: ${({ theme }) => theme.colors.gold};
   color: ${({ theme }) => theme.colors.text};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.94);
   }
 `
 
-const Ground = styled.div`
-  position: absolute;
-  z-index: 1;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 40px;
-  background-repeat: repeat-x;
-  background-size: 24px 40px;
-  image-rendering: pixelated;
-  background-image: ${({ theme }) => {
-    const topProfile = '0,6 6,6 6,28 12,28 12,10 18,10 18,22 24,22'
-    const fillPoints = `0,40 ${topProfile} 24,40`
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='40'><polygon points='${fillPoints}' fill='${theme.colors.accent}'/><polyline points='${topProfile}' fill='none' stroke='${theme.colors.outline}' stroke-width='1.5' stroke-linejoin='miter' /></svg>`
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-  }};
+// Second layer of real page content below the hero — previously Home was a
+// single vertically-centered splash block locked to the viewport with
+// nowhere to go; this gives the page an actual next step beyond "type into
+// the search box," landing straight in Learn via its existing ?tab= deep link.
+// Real top padding here (not just relying on Screen's own bottom padding)
+// because the roaming mascot ignores that padding — it walks to RoamLayer's
+// absolute bottom edge, which equals Screen's bottom edge, right where this
+// section starts. Without its own gap, short viewports crowd the mascot
+// against this title with no breathing room.
+const QuickStartSection = styled.section`
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.xxl};
 
-  @media (max-width: 640px) {
-    display: none;
+  @media (max-width: 480px) {
+    padding: ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.xl};
   }
 `
 
-const TreeSpot = styled.div<{ $left?: string; $right?: string; $delay?: string }>`
-  position: absolute;
-  z-index: 1;
-  bottom: 40px;
-  left: ${({ $left }) => $left ?? 'auto'};
-  right: ${({ $right }) => $right ?? 'auto'};
-  animation: ${float} 4.2s ease-in-out infinite;
-  animation-delay: ${({ $delay }) => $delay ?? '0s'};
-
-  @media (max-width: 900px) {
-    display: none;
-  }
+const QuickStartTitle = styled.h2`
+  font-size: ${({ theme }) => theme.fontSize.title};
+  margin: 0 0 ${({ theme }) => theme.space.md};
+  color: ${({ theme }) => theme.colors.text};
 `
 
-const GroundDecorRow = styled.div`
-  position: absolute;
-  z-index: 1;
-  bottom: 40px;
-  left: 0;
+const QuickStartGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: ${({ theme }) => theme.space.md};
+`
+
+const QuickStartCard = styled.button`
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0 4%;
-  height: 44px;
+  flex-direction: column;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.sm};
+  padding: ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.sm};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
-  @media (max-width: 640px) {
-    display: none;
+  &:active {
+    transform: scale(0.96);
+    box-shadow: ${({ theme }) => theme.shadow.card};
   }
 `
+
+const QuickStartIcon = styled.span<{ $tone: 'primary' | 'accent' | 'gold' }>`
+  width: 48px;
+  height: 48px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: ${({ theme, $tone }) =>
+    $tone === 'primary' ? theme.colors.primarySoft : $tone === 'accent' ? theme.colors.accentSoft : theme.colors.goldSoft};
+  color: ${({ theme, $tone }) =>
+    $tone === 'primary' ? theme.colors.primaryDark : $tone === 'accent' ? theme.colors.accentDark : theme.colors.goldDark};
+`
+
+const QuickStartLabel = styled.span`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.text};
+
+  @media (max-width: 480px) {
+    font-size: ${({ theme }) => theme.fontSize.label};
+  }
+`
+
+const QUICK_START_ITEMS = [
+  { tab: 'number', label: '지숫자', tone: 'primary' as const },
+  { tab: 'letter', label: '지문자', tone: 'accent' as const },
+  { tab: 'word', label: '단어', tone: 'gold' as const },
+]
 
 const MASCOT_W = 70
 const MASCOT_H = 160
@@ -290,130 +349,66 @@ export default function Home() {
   const mascotProps = resolvedToMascotProps(resolveEquippedItems(progress?.equippedMascotItems, level))
 
   return (
-    <Screen>
-      <Sky>
-        <Floaty $top="4%" $left="6%">
-          <PixelCloud size={72} />
-        </Floaty>
-        <Floaty $top="10%" $right="8%" $delay="0.6s">
-          <PixelCloud size={50} />
-        </Floaty>
-        <Floaty $bottom="14%" $left="4%" $delay="1.2s">
-          <PixelCloud size={44} />
-        </Floaty>
+    <>
+      <Screen>
+        <Sky>
+          <Dot $size={22} $color="#BFE0FF" $top="6%" $left="8%" />
+          <Dot $size={14} $color="#FFE9A8" $top="12%" $right="10%" $delay="0.5s" />
+          <Dot $size={18} $color="#CDF2D8" $bottom="18%" $left="6%" $delay="1s" />
+          <Dot $size={12} $color="#FFE9A8" $top="42%" $left="14%" $delay="1.4s" />
+          <Dot $size={16} $color="#BFE0FF" $bottom="30%" $right="8%" $delay="0.8s" />
+          <Dot $size={10} $color="#CDF2D8" $top="24%" $right="24%" $delay="1.8s" />
+          <Dot $size={20} $color="#FFE9A8" $bottom="10%" $right="20%" $delay="0.3s" />
+          <Dot $size={13} $color="#BFE0FF" $top="60%" $left="26%" $delay="1.1s" />
+        </Sky>
 
-        <Floaty $top="38%" $left="10%" $delay="1s">
-          <PixelCoin size={26} />
-        </Floaty>
-        <Floaty $top="52%" $right="10%" $delay="0.3s">
-          <PixelCoin size={30} face="♪" gold="#3CB043" />
-        </Floaty>
-        <Floaty $bottom="20%" $right="16%" $delay="0.8s">
-          <PixelCoin size={24} face="♥" gold="#E5383B" />
-        </Floaty>
-        <Floaty $bottom="10%" $left="18%" $delay="1.6s">
-          <PixelCoin size={22} face="✦" />
-        </Floaty>
+        <RoamLayer ref={roamStageRef}>
+          <RoamWrap ref={roamWrapRef}>
+            <RoamBob $flip={flip}>
+              <PixelMascot size={150} variant="full" {...mascotProps} />
+            </RoamBob>
+          </RoamWrap>
+        </RoamLayer>
 
-        <Floaty $top="24%" $left="26%" $delay="1.8s">
-          <Sparkle $size="18px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="60%" $left="30%" $delay="0.5s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="18%" $right="26%" $delay="1.1s">
-          <Sparkle $size="16px">✦</Sparkle>
-        </Floaty>
+        <Content>
+          <HeroLogo>
+            <Logo iconSize={64} fontSize={46} />
+          </HeroLogo>
+          <Tagline>쉽고 재미있게 배우는 수어</Tagline>
 
-        <Floaty $top="6%" $left="40%" $delay="0.9s">
-          <PixelCloud size={38} />
-        </Floaty>
-        <Floaty $top="30%" $right="30%" $delay="1.4s">
-          <PixelCloud size={34} />
-        </Floaty>
-        <Floaty $bottom="30%" $left="34%" $delay="0.4s">
-          <Sparkle $size="12px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="44%" $left="18%" $delay="1.6s">
-          <PixelCoin size={20} face="♬" gold="#3CB043" />
-        </Floaty>
-        <Floaty $top="16%" $left="16%" $delay="1.3s">
-          <PixelCoin size={18} face="✦" />
-        </Floaty>
-        <Floaty $bottom="26%" $right="6%" $delay="1s">
-          <PixelCoin size={22} face="★" />
-        </Floaty>
+          <SearchForm onSubmit={handleSearchSubmit}>
+            <SearchIcon />
+            <SearchInput
+              type="text"
+              placeholder="궁금한 단어를 검색해보세요 (예: 가족, 감사)"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <SearchButton type="submit">검색</SearchButton>
+          </SearchForm>
 
-        <Floaty $top="8%" $left="20%" $delay="0.7s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="4%" $right="18%" $delay="1.5s">
-          <PixelCloud size={30} />
-        </Floaty>
-        <Floaty $bottom="42%" $left="24%" $delay="1.2s">
-          <PixelCoin size={18} face="✦" gold="#3CB043" />
-        </Floaty>
-        <Floaty $bottom="40%" $right="22%" $delay="0.5s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="46%" $right="4%" $delay="1.7s">
-          <PixelCloud size={26} />
-        </Floaty>
-      </Sky>
+          <Actions>
+            <Button onClick={() => navigate('/path')}>학습 시작하기 →</Button>
+            <Button $variant="secondary" onClick={() => navigate('/games')}>
+              게임 둘러보기
+            </Button>
+          </Actions>
+        </Content>
+      </Screen>
 
-      <TreeSpot $left="1%" $delay="0.3s">
-        <PixelTree size={130} />
-      </TreeSpot>
-      <TreeSpot $left="7%" $delay="1.1s">
-        <PixelTree size={80} color="#237A2C" />
-      </TreeSpot>
-      <TreeSpot $right="1%" $delay="0.8s">
-        <PixelTree size={150} />
-      </TreeSpot>
-      <TreeSpot $right="8%" $delay="1.6s">
-        <PixelTree size={90} color="#237A2C" />
-      </TreeSpot>
-      <RoamLayer ref={roamStageRef}>
-        <RoamWrap ref={roamWrapRef}>
-          <RoamBob $flip={flip}>
-            <PixelMascot size={150} variant="full" {...mascotProps} />
-          </RoamBob>
-        </RoamWrap>
-      </RoamLayer>
-
-      <Content>
-        <Title>
-          <Star>★</Star> Signect <Star>★</Star>
-        </Title>
-
-        <SearchForm onSubmit={handleSearchSubmit}>
-          <SearchInput
-            type="text"
-            placeholder="궁금한 단어를 검색해보세요 (예: 가족, 감사)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          <SearchButton type="submit">검색</SearchButton>
-        </SearchForm>
-
-        <Actions>
-          <Button onClick={() => navigate('/path')}>학습 시작하기 →</Button>
-          <Button $variant="secondary" onClick={() => navigate('/games')}>
-            게임 둘러보기
-          </Button>
-        </Actions>
-      </Content>
-
-      <GroundDecorRow>
-        <PixelBush size={36} />
-        <PixelFlower size={20} petalColor="#FFC531" />
-        <PixelBush size={26} color="#237A2C" />
-        <PixelFlower size={22} />
-        <PixelBush size={40} />
-        <PixelFlower size={18} petalColor="#3B82F6" />
-        <PixelBush size={30} color="#237A2C" />
-      </GroundDecorRow>
-      <Ground />
-    </Screen>
+      <QuickStartSection>
+        <QuickStartTitle>바로 시작하기</QuickStartTitle>
+        <QuickStartGrid>
+          {QUICK_START_ITEMS.map((item) => (
+            <QuickStartCard key={item.tab} onClick={() => navigate(`/learn?tab=${item.tab}`)}>
+              <QuickStartIcon $tone={item.tone}>
+                <PixelGlyph kind={topicGlyphKind(`intro:${item.tab}`)} />
+              </QuickStartIcon>
+              <QuickStartLabel>{item.label}</QuickStartLabel>
+            </QuickStartCard>
+          ))}
+        </QuickStartGrid>
+      </QuickStartSection>
+    </>
   )
 }

@@ -30,10 +30,10 @@ const Caption = styled.span`
   z-index: 2;
   background: rgba(255, 255, 255, 0.12);
   color: #d7d9f5;
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill};
 `
 
 /**

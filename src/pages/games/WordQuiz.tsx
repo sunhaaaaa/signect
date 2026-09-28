@@ -26,54 +26,55 @@ function pickSessionWords(preferred: string[], fallback: string[]): string[] {
 
 const RoundBadge = styled.span`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 13px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.label};
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.gold};
-  padding: 6px 10px;
+  color: ${({ theme }) => theme.colors.text};
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.sm};
 `
 
 const SourceNote = styled.p`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
   text-align: center;
-  margin: 0 0 16px;
+  margin: 0 0 ${({ theme }) => theme.space.md};
 `
 
 const WordPrompt = styled.h3`
   text-align: center;
-  font-size: 26px;
-  margin: 0 0 16px;
+  font-size: ${({ theme }) => theme.fontSize.heading};
+  margin: 0 0 ${({ theme }) => theme.space.md};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
 const RecognitionRow = styled.div`
   display: flex;
-  gap: 8px;
+  gap: ${({ theme }) => theme.space.sm};
 `
 
 const ResultCard = styled.div`
   text-align: center;
-  padding: 24px 12px;
+  padding: ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.sm};
 `
 
 const ResultScore = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 44px;
+  font-size: ${({ theme }) => theme.fontSize.display};
   color: ${({ theme }) => theme.colors.accent};
-  margin-bottom: 8px;
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const ResultDots = styled.div`
   display: flex;
   justify-content: center;
-  gap: 8px;
-  margin: 18px 0;
+  gap: ${({ theme }) => theme.space.sm};
+  margin: ${({ theme }) => theme.space.md} 0;
 `
 
 const ResultDot = styled.span<{ $solved: boolean }>`
   width: 20px;
   height: 20px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border-radius: 50%;
   background: ${({ theme, $solved }) => ($solved ? theme.colors.success : theme.colors.border)};
 `
 
@@ -121,9 +122,16 @@ export default function WordQuiz() {
   const { landmarks, isModelLoading, modelError } = useHandTracking(videoRef, canvasRef, isActive)
   const motion = useMotionRecorder(landmarks)
   const [attempt, setAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
+  // Distinct from `attempt` — a too-short/no-hand recording isn't a real
+  // scored attempt (recordQuizResult must not run for it, or a technical
+  // miss would unfairly count against the user's quiz accuracy), but
+  // silently doing nothing left the user with zero feedback on why the
+  // button just reverted. This carries that one-off explanation instead.
+  const [recordingHint, setRecordingHint] = useState<string | null>(null)
 
   useEffect(() => {
     setAttempt(null)
+    setRecordingHint(null)
     motion.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundIndex])
@@ -132,16 +140,26 @@ export default function WordQuiz() {
     if (motion.isRecording) {
       motion.stop()
       if (motion.sequence.length >= 5 && referenceSequence && referenceSequence.length >= 5) {
+        setRecordingHint(null)
         const s = dtwScore(motion.sequence, referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setAttempt({ score: s, isMatch: matched })
-        recordQuizResult(matched)
-        if (matched) {
-          setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
+        // Score display always updates so a replay still shows an honest
+        // result, but a round already marked solved must not keep awarding
+        // points or padding quiz-accuracy stats on every re-recording — the
+        // record button below is disabled once solved, this is the backstop.
+        if (!roundSolved[roundIndex]) {
+          recordQuizResult(matched)
+          if (matched) {
+            setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
+          }
         }
+      } else {
+        setRecordingHint('손이 잘 안 보였어요. 카메라에 손을 크게 보여주고 다시 녹화해보세요.')
       }
     } else {
       setAttempt(null)
+      setRecordingHint(null)
       motion.start()
     }
   }
@@ -168,7 +186,7 @@ export default function WordQuiz() {
           ? `녹화 중... (${motion.sequence.length}프레임)`
           : attempt
             ? `일치도 ${attempt.score}%`
-            : '녹화 버튼을 눌러 시작'
+            : (recordingHint ?? '녹화 버튼을 눌러 시작')
 
   if (isLoading) {
     return (
@@ -215,6 +233,7 @@ export default function WordQuiz() {
   return (
     <GameShell
       title="맞춤형 단어 퀴즈"
+      boardWidth="even"
       actions={
         <RoundBadge>
           {roundIndex + 1} / {sessionWords.length}
@@ -260,7 +279,7 @@ export default function WordQuiz() {
             <Button
               $variant={motion.isRecording ? 'accent' : 'secondary'}
               onClick={toggleRecording}
-              disabled={!isActive || !hasReference}
+              disabled={!isActive || !hasReference || roundSolved[roundIndex]}
               style={{ flex: 1 }}
             >
               {motion.isRecording ? `녹화 중지 & 채점 (${motion.sequence.length})` : '동작 녹화 시작'}

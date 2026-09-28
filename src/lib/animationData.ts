@@ -45,11 +45,13 @@ function handSpan(hand: Point[]): number {
  * Extracts a wrist-relative (x, y) vector sequence for whichever hand has
  * more valid frames — the same "active hand" a live single-hand recording
  * would produce, so the two are directly comparable via DTW. Each frame is
- * also divided by that frame's own hand span (wrist-to-middle-MCP distance)
- * — these points are raw AIHub studio-camera pixel coordinates, an entirely
- * different scale from a learner's own webcam, so without this the DTW
- * comparison in useMotionRecorder was comparing shapes at systematically
- * mismatched (and anisotropically distorted) scales.
+ * also divided by that frame's own hand span (wrist-to-middle-MCP
+ * distance), matching useMotionRecorder's normalizeLandmarksScaled — see
+ * that function's docstring for what this scaling does and doesn't fix
+ * (keeps frames internally consistent despite hand-distance drift within a
+ * clip; does not by itself correct AIHub's studio camera vs. a learner's
+ * webcam having different pixel scales, which cosine similarity already
+ * tolerates for the isotropic part anyway).
  */
 export function extractDominantHandSequence(data: AnimData): number[][] {
   let leftValid = 0

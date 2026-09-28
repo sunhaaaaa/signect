@@ -9,26 +9,28 @@ import { PixelGlyph, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 const MAX_RESULTS = 60
 
 const Title = styled.h1`
-  font-size: 18px;
-  margin: 0 0 6px;
+  font-size: ${({ theme }) => theme.fontSize.title};
+  margin: 0 0 ${({ theme }) => theme.space.xs};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
 const Subtitle = styled.p`
-  margin: 0 0 24px;
-  font-size: 15px;
+  margin: 0 0 ${({ theme }) => theme.space.lg};
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const SearchInput = styled.input`
   width: 100%;
-  padding: 14px 16px;
-  margin-bottom: 16px;
+  padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.lg};
+  margin-bottom: ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.body};
-  font-size: 17px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: box-shadow 0.2s ease;
 
   &::placeholder {
     color: ${({ theme }) => theme.colors.textMuted};
@@ -36,28 +38,35 @@ const SearchInput = styled.input`
 
   &:focus {
     outline: none;
-    border-color: ${({ theme }) => theme.colors.primary};
+    box-shadow: ${({ theme }) => theme.shadow.glowPrimary};
   }
 `
 
 const ChipRow = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 20px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const Chip = styled.button<{ $active: boolean }>`
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: ${({ theme }) => theme.space.xs};
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 11.5px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
   color: ${({ theme }) => theme.colors.text};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
   white-space: nowrap;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.94);
+  }
 `
 
 const ChipIcon = styled.span`
@@ -68,44 +77,44 @@ const ChipIcon = styled.span`
 `
 
 const ResultsMeta = styled.p`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   color: ${({ theme }) => theme.colors.textMuted};
-  margin: 0 0 12px;
+  margin: 0 0 ${({ theme }) => theme.space.sm};
 `
 
 const ResultsGrid = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 28px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.xl};
 `
 
 const WordChip = styled.button<{ $active: boolean }>`
-  padding: 9px 14px;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
-  font-size: 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.body};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme, $active }) => ($active ? theme.colors.primary : theme.colors.surface)};
   color: ${({ theme, $active }) => ($active ? '#fff' : theme.colors.text)};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  box-shadow: ${({ theme, $active }) => ($active ? theme.shadow.glowPrimary : theme.shadow.cardSm)};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
   &:active {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.94);
   }
 `
 
 const PreviewHead = styled.div`
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: ${({ theme }) => theme.space.sm};
   margin-bottom: 4px;
 `
 
 const PreviewWord = styled.h2`
-  font-size: 22px;
+  font-size: ${({ theme }) => theme.fontSize.title};
   margin: 0;
   color: ${({ theme }) => theme.colors.primaryDark};
 `
@@ -114,15 +123,15 @@ const PreviewTopic = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const Placeholder = styled.p`
   color: ${({ theme }) => theme.colors.textMuted};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   text-align: center;
-  padding: 24px 0;
+  padding: ${({ theme }) => theme.space.lg} 0;
 `
 
 export default function Dictionary() {

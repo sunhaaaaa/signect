@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button'
 import { HandCameraPanel } from '../components/learn/HandCameraPanel'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
+import { PracticeStage } from '../components/learn/PracticeStage'
 import { useAuth } from '../hooks/useAuth'
 import { useWebcam } from '../hooks/useWebcam'
 import { useHandTracking } from '../hooks/useHandTracking'
@@ -20,91 +21,87 @@ import { buildLevelPath, type LessonItem } from '../lib/levelPath'
 import { loadProgress, markMastered, type ProgressData } from '../lib/progressStore'
 
 const Title = styled.h1`
-  font-size: 18px;
-  margin: 0 0 4px;
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  margin: 0 0 ${({ theme }) => theme.space.xs};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
 const PhaseBadge = styled.span<{ $phase: 'teach' | 'check' }>`
   display: inline-block;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 12px;
-  padding: 4px 10px;
-  margin-bottom: 10px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme, $phase }) => ($phase === 'teach' ? theme.colors.surface : theme.colors.gold)};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.sm};
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme, $phase }) => ($phase === 'teach' ? theme.colors.primarySoft : theme.colors.gold)};
+  color: ${({ theme, $phase }) => ($phase === 'teach' ? theme.colors.primaryDark : theme.colors.text)};
 `
 
 const ProgressTrack = styled.div`
   width: 100%;
   height: 10px;
-  border: 2px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme }) => theme.colors.surface};
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.bg};
   overflow: hidden;
-  margin-bottom: 20px;
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const ProgressFill = styled.div<{ $pct: number }>`
   width: ${({ $pct }) => $pct}%;
   height: 100%;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.gold};
-  transition: width 0.2s steps(6);
+  transition: width 0.35s ease;
 `
 
 const WordPrompt = styled.h2`
   text-align: center;
-  font-size: 24px;
-  margin: 0 0 12px;
+  font-size: ${({ theme }) => theme.fontSize.heading};
+  margin: 0 0 ${({ theme }) => theme.space.sm};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
-const CompareGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-
-  @media (max-width: 780px) {
-    grid-template-columns: 1fr;
-  }
+const ActionArea = styled.div`
+  padding-top: ${({ theme }) => theme.space.sm};
 `
 
 const PanelLabel = styled.div`
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.textMuted};
-  margin-bottom: 8px;
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const HintText = styled.p`
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
-  margin: 0 0 14px;
+  margin: 0 0 ${({ theme }) => theme.space.md};
 `
 
 const CompleteWrap = styled.div`
   text-align: center;
-  padding: 30px 12px;
+  padding: ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.sm};
 `
 
 const CompleteEmoji = styled.div`
   font-size: 48px;
-  margin-bottom: 12px;
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const QuizQuestion = styled.p`
   text-align: center;
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.text};
-  margin: 0 0 16px;
+  margin: 0 0 ${({ theme }) => theme.space.md};
 `
 
 const ChoiceGrid = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.md};
 
   @media (max-width: 480px) {
     grid-template-columns: 1fr;
@@ -112,11 +109,12 @@ const ChoiceGrid = styled.div`
 `
 
 const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'reveal' }>`
-  padding: 14px 10px;
+  padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.sm};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
-  font-size: 15px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.body};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme, $state }) =>
     $state === 'correct' || $state === 'reveal'
       ? theme.colors.success
@@ -125,13 +123,10 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'rev
         : theme.colors.surface};
   color: ${({ theme, $state }) => ($state === 'idle' ? theme.colors.text : '#fff')};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition:
-    transform 0.06s steps(1),
-    box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
   &:active:not(:disabled) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.96);
   }
 
   &:disabled {
@@ -250,9 +245,14 @@ export default function Lesson() {
   const { score: staticScore, isMatch: staticIsMatch, hasHand } = useSignMatch(landmarks, isWordItem ? [] : targets)
   const motion = useMotionRecorder(landmarks)
   const [wordAttempt, setWordAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
+  // See Learn.tsx's identical `attemptError` for why this exists: without
+  // it, stopping a recording that can't be scored (too short, or this
+  // item's reference motion data itself is too short) silently did nothing.
+  const [wordAttemptError, setWordAttemptError] = useState<string | null>(null)
 
   useEffect(() => {
     setWordAttempt(null)
+    setWordAttemptError(null)
     motion.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentItem?.category, currentItem?.label, phase])
@@ -272,10 +272,15 @@ export default function Lesson() {
   const toggleWordRecording = () => {
     if (motion.isRecording) {
       motion.stop()
-      if (motion.sequence.length >= 5 && referenceSequence && referenceSequence.length >= 5) {
+      if (motion.sequence.length < 5) {
+        setWordAttemptError('녹화 시간이 너무 짧아요. 동작을 하면서 좀 더 길게 녹화해보세요.')
+      } else if (!referenceSequence || referenceSequence.length < 5) {
+        setWordAttemptError('이 단어는 채점용 동작 데이터가 부족해요.')
+      } else {
         const s = dtwScore(motion.sequence, referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setWordAttempt({ score: s, isMatch: matched })
+        setWordAttemptError(null)
         if (matched && currentItem) {
           const key = itemMatchKey(currentItem)
           const ref = phase === 'teach' ? teachMarkedRef : checkMarkedRef
@@ -287,6 +292,7 @@ export default function Lesson() {
       }
     } else {
       setWordAttempt(null)
+      setWordAttemptError(null)
       motion.start()
     }
   }
@@ -305,7 +311,19 @@ export default function Lesson() {
     }
   }
 
+  // Guards advanceTeach/advanceCheck against a fast double-click: both read
+  // teachStep/checkStep from the render closure to decide "at the last
+  // item?", so two clicks processed before the first's setState commits
+  // would both see the same stale step and both advance — silently
+  // skipping an item. Blocked until the resulting state actually commits.
+  const isAdvancingRef = useRef(false)
+  useEffect(() => {
+    isAdvancingRef.current = false
+  }, [teachStep, checkStep, phase])
+
   const advanceTeach = () => {
+    if (isAdvancingRef.current) return
+    isAdvancingRef.current = true
     if (teachStep + 1 >= teachItems.length) {
       if (node?.done) setPhase('complete')
       else startCheckPhase()
@@ -316,6 +334,8 @@ export default function Lesson() {
 
   const advanceCheck = () => {
     if (!currentItem) return
+    if (isAdvancingRef.current) return
+    isAdvancingRef.current = true
     const key = itemMatchKey(currentItem)
     if (!checkMarkedRef.current.has(key)) {
       checkMarkedRef.current.add(key)
@@ -389,7 +409,9 @@ export default function Lesson() {
             ? `녹화 중... (${motion.sequence.length}프레임)`
             : wordAttempt
               ? `일치도 ${wordAttempt.score}%`
-              : '녹화 버튼을 눌러 시작'
+              : wordAttemptError
+                ? wordAttemptError
+                : '녹화 버튼을 눌러 시작'
           : !hasHand
             ? '손을 카메라에 보여주세요'
             : `일치도 ${staticScore}%`
@@ -415,21 +437,10 @@ export default function Lesson() {
             {currentItem.isReview && <span style={{ fontSize: 13, color: '#6B7290' }}> (복습)</span>}
           </WordPrompt>
 
-          <CompareGrid>
-            <div>
-              <PanelLabel>가이드</PanelLabel>
-              {animationSignId ? (
-                <SignAnimationPlayer signId={animationSignId} label={currentItem.label} />
-              ) : hasReference && targets[0] ? (
-                <StaticHandGuide vector={targets[0].vector} label={currentItem.label} />
-              ) : (
-                <Card>
-                  <p style={{ color: '#6B7290', fontSize: 13 }}>이 항목의 레퍼런스가 없습니다.</p>
-                </Card>
-              )}
-            </div>
-            <div>
-              <PanelLabel>내 카메라</PanelLabel>
+          <PracticeStage
+            cameraLabel="내 카메라"
+            guideLabel="가이드"
+            camera={
               <HandCameraPanel
                 videoRef={videoRef}
                 canvasRef={canvasRef}
@@ -439,10 +450,21 @@ export default function Lesson() {
                 statusText={statusText}
                 borderStatus={status}
               />
-            </div>
-          </CompareGrid>
+            }
+            guide={
+              animationSignId ? (
+                <SignAnimationPlayer signId={animationSignId} label={currentItem.label} />
+              ) : hasReference && targets[0] ? (
+                <StaticHandGuide vector={targets[0].vector} label={currentItem.label} />
+              ) : (
+                <Card>
+                  <p style={{ color: '#6B7290', fontSize: 13 }}>이 항목의 레퍼런스가 없습니다.</p>
+                </Card>
+              )
+            }
+          />
 
-          <Card>
+          <ActionArea>
             <HintText>가이드를 보고 따라 해보세요. 맞든 틀리든 "다음"을 누르면 넘어갑니다.</HintText>
 
             {isWordItem && (
@@ -459,56 +481,54 @@ export default function Lesson() {
             <Button style={{ width: '100%' }} onClick={advanceTeach}>
               다음 →
             </Button>
-          </Card>
+          </ActionArea>
         </>
       )}
 
       {currentItem && phase === 'check' && (
-        <>
+        <Card>
           <PanelLabel style={{ textAlign: 'center' }}>이 동작을 보고 뜻을 맞혀보세요</PanelLabel>
-          {animationSignId ? (
-            <SignAnimationPlayer signId={animationSignId} label="?" />
-          ) : hasReference && targets[0] ? (
-            <StaticHandGuide vector={targets[0].vector} label="?" />
-          ) : (
-            <Card>
+          <div style={{ marginBottom: 16 }}>
+            {animationSignId ? (
+              <SignAnimationPlayer signId={animationSignId} label="?" />
+            ) : hasReference && targets[0] ? (
+              <StaticHandGuide vector={targets[0].vector} label="?" />
+            ) : (
               <p style={{ color: '#6B7290', fontSize: 13 }}>이 항목의 레퍼런스가 없습니다.</p>
-            </Card>
-          )}
+            )}
+          </div>
 
-          <Card style={{ marginTop: 20 }}>
-            <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
-            <ChoiceGrid>
-              {choices.map((choice) => {
-                const isCorrectAnswer = choice === currentItem.label
-                const isSelected = choice === selectedChoice
-                const state: 'idle' | 'correct' | 'wrong' | 'reveal' =
-                  choiceFeedback && isCorrectAnswer
-                    ? 'correct'
-                    : choiceFeedback === 'incorrect' && isSelected
-                      ? 'wrong'
-                      : 'idle'
-                return (
-                  <ChoiceButton
-                    key={choice}
-                    type="button"
-                    $state={state}
-                    disabled={choiceFeedback === 'correct'}
-                    onClick={() => handleChoiceClick(choice)}
-                  >
-                    {choice}
-                  </ChoiceButton>
-                )
-              })}
-            </ChoiceGrid>
-            {choiceFeedback === 'incorrect' && (
-              <HintText style={{ margin: 0, textAlign: 'center' }}>아쉬워요! 다시 골라보세요.</HintText>
-            )}
-            {choiceFeedback === 'correct' && (
-              <HintText style={{ margin: 0, textAlign: 'center' }}>정답이에요! 다음으로 넘어갑니다...</HintText>
-            )}
-          </Card>
-        </>
+          <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
+          <ChoiceGrid>
+            {choices.map((choice) => {
+              const isCorrectAnswer = choice === currentItem.label
+              const isSelected = choice === selectedChoice
+              const state: 'idle' | 'correct' | 'wrong' | 'reveal' =
+                choiceFeedback && isCorrectAnswer
+                  ? 'correct'
+                  : choiceFeedback === 'incorrect' && isSelected
+                    ? 'wrong'
+                    : 'idle'
+              return (
+                <ChoiceButton
+                  key={choice}
+                  type="button"
+                  $state={state}
+                  disabled={choiceFeedback === 'correct'}
+                  onClick={() => handleChoiceClick(choice)}
+                >
+                  {choice}
+                </ChoiceButton>
+              )
+            })}
+          </ChoiceGrid>
+          {choiceFeedback === 'incorrect' && (
+            <HintText style={{ margin: 0, textAlign: 'center' }}>아쉬워요! 다시 골라보세요.</HintText>
+          )}
+          {choiceFeedback === 'correct' && (
+            <HintText style={{ margin: 0, textAlign: 'center' }}>정답이에요! 다음으로 넘어갑니다...</HintText>
+          )}
+        </Card>
       )}
     </>
   )

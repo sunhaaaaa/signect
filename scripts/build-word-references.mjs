@@ -103,9 +103,10 @@ function meanConfidence(points) {
 
 const MIDDLE_MCP = 9
 
-/** Wrist-to-middle-MCP pixel distance — a hand-intrinsic scale reference,
- * used to cancel out the gap between AIHub's studio camera pixel scale and
- * a learner's own webcam (see src/lib/handVector.ts's handSpan). */
+/** Wrist-to-middle-MCP pixel distance — see src/lib/handVector.ts's
+ * handSpan/normalizeLandmarksScaled docstring for what per-frame division
+ * by this does and doesn't fix (intra-clip distance drift, not the
+ * studio-camera-vs-webcam scale gap). */
 function handSpan(points) {
   const wrist = points[0]
   const mid = points[MIDDLE_MCP]

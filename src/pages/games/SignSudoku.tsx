@@ -21,7 +21,9 @@ function createGame(difficulty: Difficulty) {
 const BoardGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(9, 1fr);
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.md};
+  overflow: hidden;
+  box-shadow: ${({ theme }) => theme.shadow.card};
   width: 100%;
   max-width: 380px;
   margin: 0 auto;
@@ -39,36 +41,36 @@ const Cell = styled.button<{
   align-items: center;
   justify-content: center;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ $given, $wrong, theme }) =>
     $wrong ? theme.colors.error : $given ? theme.colors.text : theme.colors.primaryDark};
-  background: ${({ $selected, theme }) => ($selected ? theme.colors.gold : theme.colors.surface)};
+  background: ${({ $selected, theme }) => ($selected ? theme.colors.goldSoft : theme.colors.surface)};
   border: 1px solid ${({ theme }) => theme.colors.border};
-  border-right-width: ${({ $thickRight }) => ($thickRight ? '3px' : '1px')};
-  border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '3px' : '1px')};
-  border-right-color: ${({ theme }) => theme.colors.outline};
-  border-bottom-color: ${({ theme }) => theme.colors.outline};
+  border-right-width: ${({ $thickRight }) => ($thickRight ? '2px' : '1px')};
+  border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '2px' : '1px')};
+  border-right-color: ${({ theme }) => theme.colors.primarySoft};
+  border-bottom-color: ${({ theme }) => theme.colors.primarySoft};
 `
 
 const Palette = styled.div`
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 6px;
-  margin-top: 16px;
+  gap: ${({ theme }) => theme.space.xs};
+  margin-top: ${({ theme }) => theme.space.md};
 `
 
 const PaletteCell = styled.button`
   aspect-ratio: 1;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 15px;
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  font-size: ${({ theme }) => theme.fontSize.body};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active:not(:disabled) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.9);
   }
 
   &:disabled {
@@ -78,29 +80,35 @@ const PaletteCell = styled.button`
 
 const DifficultyRow = styled.div`
   display: flex;
-  gap: 6px;
+  gap: ${({ theme }) => theme.space.xs};
 `
 
 const DifficultyButton = styled.button<{ $active: boolean }>`
-  padding: 8px 12px;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 11px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.bg)};
   color: ${({ theme }) => theme.colors.text};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.94);
+  }
 `
 
 const WinBanner = styled(Card)`
-  margin-top: 16px;
+  margin-top: ${({ theme }) => theme.space.md};
   text-align: center;
-  border-color: ${({ theme }) => theme.colors.success};
+  box-shadow: ${({ theme }) => theme.shadow.glowAccent};
 `
 
 const RecognitionRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: ${({ theme }) => theme.space.sm};
 `
 
 const DIFFICULTIES: { key: Difficulty; label: string }[] = [
@@ -171,6 +179,7 @@ export default function SignSudoku() {
   return (
     <GameShell
       title="지숫자 스도쿠"
+      boardWidth="compact"
       actions={
         <DifficultyRow>
           {DIFFICULTIES.map((d) => (

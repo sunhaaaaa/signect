@@ -12,9 +12,10 @@ import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
 import { dtwScore } from '../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
-import { markMastered, toggleWordListEntry, isInWordList } from '../lib/progressStore'
+import { markMastered, toggleWordListEntry, isInWordList, loadProgress, masteredCount } from '../lib/progressStore'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
+import { PracticeStage } from '../components/learn/PracticeStage'
 import { PixelGlyph, TOPIC_ICON_KIND, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 import {
   LEARN_TABS,
@@ -27,65 +28,79 @@ import {
 
 const TabBar = styled.div`
   display: flex;
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.lg};
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 `
 
 const TabButton = styled.button<{ $active: boolean }>`
-  padding: 10px 14px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 13px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
-  color: ${({ theme }) => theme.colors.text};
-  box-shadow: ${({ theme, $active }) => ($active ? 'none' : theme.shadow.cardSm)};
-  transform: ${({ $active }) => ($active ? 'translate(3px, 3px)' : 'none')};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.label};
+  background: ${({ theme, $active }) => ($active ? theme.colors.primary : theme.colors.surface)};
+  color: ${({ theme, $active }) => ($active ? '#fff' : theme.colors.text)};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.96);
+  }
 `
 
 const TopicGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 14px;
-  margin-bottom: 24px;
+  gap: ${({ theme }) => theme.space.md};
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const TopicCard = styled.button`
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: ${({ theme }) => theme.space.sm};
   text-align: left;
-  padding: 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  padding: ${({ theme }) => theme.space.md};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(3px, 3px);
-    box-shadow: none;
+    transform: scale(0.97);
   }
 `
 
 const TopicIcon = styled.span`
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   flex-shrink: 0;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme }) => theme.colors.gold};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme }) => theme.colors.goldSoft};
   display: flex;
   align-items: center;
   justify-content: center;
-  color: ${({ theme }) => theme.colors.outline};
+  color: ${({ theme }) => theme.colors.goldDark};
 `
 
 const TopicName = styled.div`
   font-weight: 700;
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
 `
 
 const TopicCount = styled.div`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   color: ${({ theme }) => theme.colors.textMuted};
   margin-top: 2px;
 `
@@ -93,48 +108,57 @@ const TopicCount = styled.div`
 const BackRow = styled.button`
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 15px;
+  gap: ${({ theme }) => theme.space.xs};
+  font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.primary};
-  margin-bottom: 16px;
+  margin-bottom: ${({ theme }) => theme.space.md};
 `
 
 const BackButton = styled.button`
   display: flex;
   align-items: center;
-  padding: 10px 14px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 13px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.label};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.surface};
   color: ${({ theme }) => theme.colors.textMuted};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   margin-right: 4px;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.95);
+  }
 `
 
 const CurrentTopicLabel = styled.span`
   color: ${({ theme }) => theme.colors.textMuted};
   font-weight: 600;
-  margin-left: 10px;
+  margin-left: ${({ theme }) => theme.space.sm};
 `
 
 const WordHeader = styled.div`
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const WordTitle = styled.h1`
   margin: 0;
-  font-size: 20px;
+  font-size: ${({ theme }) => theme.fontSize.title};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
 const WordProgressText = styled.span`
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 600;
   color: ${({ theme }) => theme.colors.textMuted};
   white-space: nowrap;
@@ -143,10 +167,10 @@ const WordProgressText = styled.span`
 const HeaderProgressTrack = styled.div`
   width: 100%;
   height: 10px;
-  border: 2px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme }) => theme.colors.surface};
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.bg};
   overflow: hidden;
-  margin-bottom: 24px;
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const HeaderProgressFill = styled.div<{ $pct: number }>`
@@ -154,24 +178,6 @@ const HeaderProgressFill = styled.div<{ $pct: number }>`
   height: 100%;
   background: ${({ theme }) => theme.colors.gold};
   transition: width 0.2s steps(6);
-`
-
-const CompareGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-
-  @media (max-width: 780px) {
-    grid-template-columns: 1fr;
-  }
-`
-
-const PanelLabel = styled.div`
-  font-size: 15px;
-  font-weight: 700;
-  color: ${({ theme }) => theme.colors.textMuted};
-  margin-bottom: 8px;
 `
 
 const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
@@ -182,28 +188,29 @@ const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 4px solid
+  border-radius: ${({ theme }) => theme.radius.lg};
+  box-shadow: 0 0 0 4px
     ${({ $status, theme }) =>
       $status === 'correct'
         ? theme.colors.success
         : $status === 'incorrect'
           ? theme.colors.error
-          : theme.colors.outline};
-  transition: border-color 0.15s steps(1);
+          : 'transparent'};
+  transition: box-shadow 0.2s ease;
 `
 
 const ScoreBadge = styled.span<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: ${({ theme }) => theme.space.sm};
+  left: ${({ theme }) => theme.space.sm};
   z-index: 2;
   background: ${({ $status, theme }) =>
     $status === 'correct' ? theme.colors.success : $status === 'incorrect' ? theme.colors.error : 'rgba(0, 0, 0, 0.55)'};
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.pill};
   color: white;
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 5px ${({ theme }) => theme.space.sm};
 `
 
 const Video = styled.video`
@@ -224,71 +231,72 @@ const LandmarkCanvas = styled.canvas`
 
 const LiveBadge = styled.span`
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: ${({ theme }) => theme.space.sm};
+  left: ${({ theme }) => theme.space.sm};
   z-index: 2;
   background: ${({ theme }) => theme.colors.error};
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.pill};
   color: white;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 11px;
-  padding: 4px 8px;
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  padding: 5px ${({ theme }) => theme.space.sm};
 `
 
 const ModelBadge = styled.span`
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: ${({ theme }) => theme.space.sm};
+  right: ${({ theme }) => theme.space.sm};
   z-index: 2;
   background: rgba(0, 0, 0, 0.55);
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.pill};
   color: #f1f1f5;
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 5px ${({ theme }) => theme.space.sm};
 `
 
 const Placeholder = styled.p`
   color: #9aa0c3;
-  font-size: 16px;
+  font-size: ${({ theme }) => theme.fontSize.body};
 `
 
 const HintList = styled.ul`
-  margin: 0 0 16px;
+  margin: 0 0 ${({ theme }) => theme.space.md};
   padding-left: 18px;
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
   line-height: 1.7;
 `
 
 const NavRow = styled.div`
   display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const IntroGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
+  gap: ${({ theme }) => theme.space.md};
   max-width: 640px;
-  margin: 20px auto;
+  margin: ${({ theme }) => theme.space.lg} auto;
 `
 
 const IntroCard = styled.button`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 28px 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  gap: ${({ theme }) => theme.space.sm};
+  padding: ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.md};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.lg};
   background: ${({ theme }) => theme.colors.surface};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  box-shadow: ${({ theme }) => theme.shadow.card};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(3px, 3px);
-    box-shadow: none;
+    transform: scale(0.97);
   }
 `
 
@@ -296,40 +304,48 @@ const IntroIcon = styled.span`
   width: 56px;
   height: 56px;
   flex-shrink: 0;
-  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme }) => theme.colors.gold};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.colors.goldSoft};
   display: flex;
   align-items: center;
   justify-content: center;
-  color: ${({ theme }) => theme.colors.outline};
+  color: ${({ theme }) => theme.colors.goldDark};
 `
 
 const IntroLabel = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+`
+
+const IntroProgress = styled.div`
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+const ActionArea = styled.div`
+  padding-top: ${({ theme }) => theme.space.sm};
 `
 
 const WordListGrid = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 24px;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const WordListChip = styled.button`
-  padding: 10px 14px;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
-  font-size: 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.body};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.95);
   }
 `
 
@@ -371,6 +387,30 @@ export default function Learn() {
       }))
       .sort((a, b) => b.count - a.count)
   }, [references])
+
+  const wordLabelCount = useMemo(() => {
+    const labels = new Set<string>()
+    for (const r of references) {
+      if (r.category === 'word') labels.add(r.label)
+    }
+    return labels.size
+  }, [references])
+
+  // Live mastery counts for the intro tiles, so the launcher reflects real
+  // progress instead of being three static icon buttons. Deliberately NOT
+  // memoized: progressStore is plain localStorage, not reactive state, so a
+  // memo keyed on `references` would go stale the moment the learner
+  // masters something and taps "처음으로" back to this screen without a
+  // full reload. Reading it fresh on every render of the intro screen (the
+  // only place this is called) keeps it honest at negligible cost.
+  const introMastery = () => {
+    const data = loadProgress()
+    return {
+      number: `${masteredCount(data, 'number')}/${NUMBER_CURRICULUM.length}`,
+      letter: `${masteredCount(data, 'consonant') + masteredCount(data, 'vowel')}/${LETTER_CURRICULUM.length}`,
+      word: `${masteredCount(data, 'word')}/${wordLabelCount}`,
+    }
+  }
 
   // null = the very first landing screen (choose 지숫자/지문자/단어, no
   // category content shown yet). Once a tab is picked it's never null again
@@ -548,9 +588,16 @@ export default function Learn() {
   const referenceSequence = useWordMotionReference(animationSignId)
   const motion = useMotionRecorder(landmarks)
   const [attempt, setAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
+  // Distinct from `attempt`: this fires when scoring couldn't happen at all
+  // (recording too short, or — the case that actually bites in practice —
+  // this word's reference motion data itself is too short/broken, see the
+  // AIHub annotation-quality gap noted elsewhere). Without this, stopping
+  // the recording just silently did nothing and the learner had no idea why.
+  const [attemptError, setAttemptError] = useState<string | null>(null)
 
   useEffect(() => {
     setAttempt(null)
+    setAttemptError(null)
     motion.reset()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentItem?.id])
@@ -558,14 +605,20 @@ export default function Learn() {
   const toggleRecording = () => {
     if (motion.isRecording) {
       motion.stop()
-      if (motion.sequence.length >= 5 && referenceSequence && referenceSequence.length >= 5) {
+      if (motion.sequence.length < 5) {
+        setAttemptError('녹화 시간이 너무 짧아요. 동작을 하면서 좀 더 길게 녹화해보세요.')
+      } else if (!referenceSequence || referenceSequence.length < 5) {
+        setAttemptError('이 단어는 채점용 동작 데이터가 부족해요. 다른 단어로 시도해보세요.')
+      } else {
         const s = dtwScore(motion.sequence, referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setAttempt({ score: s, isMatch: matched })
+        setAttemptError(null)
         if (matched && currentItem) markMastered(currentItem.category, currentItem.label)
       }
     } else {
       setAttempt(null)
+      setAttemptError(null)
       motion.start()
     }
   }
@@ -600,6 +653,7 @@ export default function Learn() {
   const goNext = () => setIndex((i) => (i + 1) % Math.max(curriculum.length, 1))
 
   if (tab === null) {
+    const mastery = introMastery()
     return (
       <IntroGrid>
         {LEARN_TABS.map((t) => (
@@ -608,6 +662,7 @@ export default function Learn() {
               <PixelGlyph kind={topicGlyphKind(`intro:${t.key}`)} />
             </IntroIcon>
             <IntroLabel>{t.label}</IntroLabel>
+            <IntroProgress>{mastery[t.key]} 완료</IntroProgress>
           </IntroCard>
         ))}
       </IntroGrid>
@@ -765,28 +820,10 @@ export default function Learn() {
             <HeaderProgressFill $pct={curriculum.length > 0 ? ((index + 1) / curriculum.length) * 100 : 0} />
           </HeaderProgressTrack>
 
-          <CompareGrid>
-            <div>
-              <PanelLabel>가이드 영상</PanelLabel>
-              {animationSignId ? (
-                <SignAnimationPlayer signId={animationSignId} label={currentItem?.label ?? ''} />
-              ) : hasReference && targets[0] ? (
-                <StaticHandGuide vector={targets[0].vector} label={currentItem?.label ?? ''} />
-              ) : (
-                <Card>
-                  <p style={{ color: '#6B7290', fontSize: 13 }}>
-                    {isReferencesLoading
-                      ? '수어 레퍼런스 데이터를 불러오는 중입니다...'
-                      : currentItem
-                        ? `"${currentItem.label}" 레퍼런스가 아직 없습니다. /dev/capture 에서 ID "${curriculumId(currentItem.category, currentItem.label)}"로 녹화해 추가하세요.`
-                        : ''}
-                  </p>
-                </Card>
-              )}
-            </div>
-
-            <div>
-              <PanelLabel>내 카메라</PanelLabel>
+          <PracticeStage
+            cameraLabel="내 카메라"
+            guideLabel="가이드 영상"
+            camera={
               <CameraBox $status={isActive ? status : 'idle'}>
                 {isActive && <LiveBadge>● LIVE</LiveBadge>}
                 {isActive && (
@@ -809,7 +846,9 @@ export default function Learn() {
                           ? `녹화 중... (${motion.sequence.length}프레임)`
                           : attempt
                             ? `일치도 ${attempt.score}%`
-                            : '녹화 버튼을 눌러 시작'
+                            : attemptError
+                              ? attemptError
+                              : '녹화 버튼을 눌러 시작'
                       : !hasReference
                         ? '레퍼런스 없음'
                         : !hasHand
@@ -827,10 +866,27 @@ export default function Learn() {
                 <LandmarkCanvas ref={canvasRef} />
                 {!isActive && <Placeholder>{error ?? '카메라를 시작해 학습을 시작하세요'}</Placeholder>}
               </CameraBox>
-            </div>
-          </CompareGrid>
+            }
+            guide={
+              animationSignId ? (
+                <SignAnimationPlayer signId={animationSignId} label={currentItem?.label ?? ''} />
+              ) : hasReference && targets[0] ? (
+                <StaticHandGuide vector={targets[0].vector} label={currentItem?.label ?? ''} />
+              ) : (
+                <Card>
+                  <p style={{ color: '#6B7290', fontSize: 13 }}>
+                    {isReferencesLoading
+                      ? '수어 레퍼런스 데이터를 불러오는 중입니다...'
+                      : currentItem
+                        ? `"${currentItem.label}" 레퍼런스가 아직 없습니다. /dev/capture 에서 ID "${curriculumId(currentItem.category, currentItem.label)}"로 녹화해 추가하세요.`
+                        : ''}
+                  </p>
+                </Card>
+              )
+            }
+          />
 
-          <Card>
+          <ActionArea>
             <HintList>
               <li>손이 카메라 중앙에 오도록 위치를 맞추세요</li>
               {isWordTab ? (
@@ -872,7 +928,7 @@ export default function Learn() {
                 넘어가기 →
               </Button>
             </NavRow>
-          </Card>
+          </ActionArea>
         </>
       )}
     </>

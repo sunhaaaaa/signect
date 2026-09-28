@@ -19,7 +19,7 @@ const JAMO_LENGTH = 6 // e.g. "간편" → ㄱ,ㅏ,ㄴ,ㅍ,ㅕ,ㄴ (6) — words
 const Grid = styled.div`
   display: grid;
   grid-template-columns: repeat(${JAMO_LENGTH}, 44px);
-  gap: 6px;
+  gap: ${({ theme }) => theme.space.xs};
   margin: 0 auto;
   justify-content: center;
 `
@@ -31,7 +31,7 @@ const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
   align-items: center;
   justify-content: center;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 17px;
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
   color: ${({ $state, theme }) => ($state ? 'white' : theme.colors.text)};
   background: ${({ $state, $pending, theme }) =>
     $state === 'correct'
@@ -43,52 +43,53 @@ const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
           : $pending
             ? theme.colors.gold
             : theme.colors.surface};
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
 `
 
 const Legend = styled.div`
   display: flex;
-  gap: 16px;
+  gap: ${({ theme }) => theme.space.md};
   justify-content: center;
   flex-wrap: wrap;
-  margin-bottom: 16px;
-  font-size: 14px;
+  margin-bottom: ${({ theme }) => theme.space.md};
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const LegendItem = styled.span`
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: ${({ theme }) => theme.space.xs};
 `
 
 const LegendSwatch = styled.span<{ $color: string }>`
   display: inline-block;
   width: 14px;
   height: 14px;
-  border: 2px solid ${({ theme }) => theme.colors.outline};
+  border-radius: 5px;
   background: ${({ $color }) => $color};
 `
 
 const Message = styled.p<{ $tone: 'error' | 'success' | 'muted' }>`
   text-align: center;
-  font-size: 15px;
-  margin: 10px 0 0;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  margin: ${({ theme }) => theme.space.sm} 0 0;
   color: ${({ theme, $tone }) =>
     $tone === 'error' ? theme.colors.error : $tone === 'success' ? theme.colors.accent : theme.colors.textMuted};
 `
 
 const AttemptCount = styled.span`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ theme }) => theme.colors.textMuted};
   display: block;
   text-align: center;
-  margin-top: 12px;
+  margin-top: ${({ theme }) => theme.space.sm};
 `
 
 const RecognitionRow = styled.div`
   display: flex;
-  gap: 8px;
+  gap: ${({ theme }) => theme.space.sm};
 `
 
 function tokensEqual(a: string[], b: string[]) {
@@ -189,6 +190,7 @@ export default function SignKkoddle() {
   return (
     <GameShell
       title="수어 꼬들"
+      boardWidth="compact"
       actions={
         <Button $variant="secondary" onClick={newGame} disabled={wordPool.length === 0}>
           새 단어로 다시하기

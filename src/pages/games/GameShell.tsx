@@ -3,32 +3,40 @@ import { Link } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
 
 const Back = styled(Link)`
-  font-size: 14px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.primaryDark};
   display: inline-block;
-  margin-bottom: 16px;
+  margin-bottom: ${({ theme }) => theme.space.md};
 `
 
 const TitleRow = styled.div`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: ${({ theme }) => theme.space.md};
   justify-content: space-between;
-  margin-bottom: 20px;
+  margin-bottom: ${({ theme }) => theme.space.lg};
 `
 
 const Title = styled.h2`
   margin: 0;
-  font-size: 18px;
+  font-size: ${({ theme }) => theme.fontSize.title};
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
-const Grid = styled.div`
+// 'wide' (default) suits a board that genuinely wants the bigger column.
+// 'compact' hugs a board that's narrower than its column regardless of
+// screen size (Sudoku's 380px grid, Kkoddle's ~294px tile row) so the
+// camera/practice side gets the freed width instead of dead whitespace.
+// 'even' is for shells where the "board" slot isn't a board at all but a
+// teaching aid (WordQuiz's sign animation) that deserves equal footing
+// with the camera column, not a board-biased split.
+const Grid = styled.div<{ $boardWidth: 'wide' | 'compact' | 'even' }>`
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: 20px;
+  grid-template-columns: ${({ $boardWidth }) =>
+    $boardWidth === 'compact' ? 'minmax(0, 420px) 1fr' : $boardWidth === 'even' ? '1fr 1fr' : '1.2fr 1fr'};
+  gap: ${({ theme }) => theme.space.lg};
 
   @media (max-width: 780px) {
     grid-template-columns: 1fr;
@@ -37,12 +45,13 @@ const Grid = styled.div`
 
 const CameraBox = styled.div`
   aspect-ratio: 4 / 3;
+  border-radius: ${({ theme }) => theme.radius.lg};
   background: #0d1020;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #9aa0c3;
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
 `
 
 export function GameShell({
@@ -51,6 +60,7 @@ export function GameShell({
   board,
   camera,
   children,
+  boardWidth = 'wide',
 }: {
   title: string
   actions?: React.ReactNode
@@ -58,6 +68,8 @@ export function GameShell({
   /** Overrides the default static camera placeholder with a real camera panel. */
   camera?: React.ReactNode
   children?: React.ReactNode
+  /** How much column width the board slot gets relative to the camera slot. See Grid above. */
+  boardWidth?: 'wide' | 'compact' | 'even'
 }) {
   return (
     <>
@@ -66,12 +78,12 @@ export function GameShell({
         <Title>{title}</Title>
         {actions}
       </TitleRow>
-      <Grid>
+      <Grid $boardWidth={boardWidth}>
         <Card>{board}</Card>
         <div>
           {camera ?? (
             <Card>
-              <CameraBox>📷 카메라</CameraBox>
+              <CameraBox>카메라</CameraBox>
             </Card>
           )}
           {children}

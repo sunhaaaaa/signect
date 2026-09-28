@@ -1,21 +1,22 @@
 import styled from 'styled-components'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
+import { ErrorBoundary } from '../ErrorBoundary'
 
-const Shell = styled.div<{ $lockHeight: boolean }>`
+const Shell = styled.div`
   display: flex;
   flex-direction: column;
-  ${({ $lockHeight }) => ($lockHeight ? 'height: 100vh; overflow: hidden;' : 'min-height: 100vh;')}
+  min-height: 100vh;
 `
 
+// Home renders its own full-bleed hero (background dots, roaming mascot)
+// and manages its own horizontal padding per-section, so it opts out of
+// Main's page padding via $flush rather than being squeezed into it.
 const Main = styled.main<{ $flush: boolean }>`
   max-width: 1120px;
   margin: 0 auto;
   width: 100%;
-  ${({ $flush }) =>
-    $flush
-      ? 'flex: 1; min-height: 0; overflow: hidden; padding: 0;'
-      : 'padding: 40px 32px 80px;'}
+  ${({ $flush, theme }) => ($flush ? 'padding: 0;' : `padding: ${theme.space.xl} ${theme.space.xl} 80px;`)}
 `
 
 export function Layout() {
@@ -23,10 +24,15 @@ export function Layout() {
   const isHome = location.pathname === '/'
 
   return (
-    <Shell $lockHeight={isHome}>
+    <Shell>
       <Header />
       <Main $flush={isHome}>
-        <Outlet />
+        {/* Keyed by path so a crash on one page doesn't keep showing the
+            fallback after the user navigates elsewhere — remounts the
+            boundary (clearing hasError) on every route change. */}
+        <ErrorBoundary key={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </Main>
     </Shell>
   )

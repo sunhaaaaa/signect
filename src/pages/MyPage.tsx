@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { useNavigate } from 'react-router-dom'
-import { Card } from '../components/ui/Card'
+import { Card, AccentCard } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { PixelMascot } from '../components/brand/PixelMascot'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
-import { computeDailyQuests, computeWeeklyQuests, suggestReviewWords } from '../lib/quests'
+import { writeWeeklyScore, fetchWeeklyLeaderboard, type LeaderboardEntry } from '../lib/leaderboard'
 import {
   MASCOT_SLOTS,
   itemsForSlot,
@@ -20,209 +20,290 @@ import {
   loadProgress,
   computeStreak,
   masteredCount,
-  newlyMasteredCount,
   totalStudyMs,
   weeklyAverageMinutes,
   quizAccuracy,
+  weeklyPoints,
+  currentWeekRange,
   setEquippedMascotItem,
   type ProgressData,
 } from '../lib/progressStore'
 
-const Title = styled.h1`
-  font-size: 18px;
-  margin: 0 0 20px;
-  color: ${({ theme }) => theme.colors.primaryDark};
+const Section = styled.div`
+  margin-top: ${({ theme }) => theme.space.lg};
 `
 
-const StatsRow = styled.div`
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-bottom: 20px;
+const HeroTop = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.md};
+`
 
-  @media (max-width: 700px) {
-    grid-template-columns: 1fr;
+const MascotButton = styled.button`
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.94);
   }
 `
 
-const StatCard = styled.div<{ $bg: string; $fg: string }>`
-  background: ${({ $bg }) => $bg};
-  color: ${({ $fg }) => $fg};
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  padding: 18px;
+const UserInfo = styled.div`
+  text-align: left;
 `
 
-const StatLabel = styled.div`
-  font-size: 13px;
-  opacity: 0.9;
-`
-
-const StatValue = styled.div`
+const UserName = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 20px;
-  margin: 8px 0 4px;
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.title};
+  margin-bottom: ${({ theme }) => theme.space.xs};
 `
 
-const StatHint = styled.div`
-  font-size: 13px;
-  opacity: 0.7;
+const LevelPill = styled.span`
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.primarySoft};
+  color: ${({ theme }) => theme.colors.primaryDark};
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.caption};
+`
+
+const StreakBlock = styled.div`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-top: ${({ theme }) => theme.space.md};
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.colors.goldSoft};
+`
+
+const StreakValue = styled.div`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 900;
+  font-size: ${({ theme }) => theme.fontSize.display};
+  color: ${({ theme }) => theme.colors.goldDark};
+  line-height: 1;
+`
+
+const StreakMeta = styled.div``
+
+const StreakLabel = styled.div`
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.body};
+`
+
+const StreakHint = styled.div`
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+const ModalBackdrop = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(27, 27, 47, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+`
+
+const ModalCard = styled.div`
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: ${({ theme }) => theme.colors.surface};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  box-shadow: 0 24px 48px rgba(22, 22, 29, 0.25);
+  padding: ${({ theme }) => theme.space.lg};
+`
+
+const CloseButton = styled.button`
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  border: none;
+  border-radius: 50%;
+  background: ${({ theme }) => theme.colors.bg};
+  color: ${({ theme }) => theme.colors.textMuted};
+  cursor: pointer;
 `
 
 const Grid = styled.div`
   display: grid;
   grid-template-columns: 1.4fr 1fr;
-  gap: 20px;
+  gap: ${({ theme }) => theme.space.lg};
 
   @media (max-width: 780px) {
     grid-template-columns: 1fr;
   }
 `
 
+const SectionTitle = styled.strong`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.body};
+`
+
 const CardHead = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: ${({ theme }) => theme.space.md};
 `
 
-const ChartPlaceholder = styled.div`
-  height: 120px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: repeating-linear-gradient(
-    45deg,
-    ${({ theme }) => theme.colors.bg},
-    ${({ theme }) => theme.colors.bg} 10px,
-    #e3f1ff 10px,
-    #e3f1ff 20px
-  );
-  display: flex;
-  align-items: center;
-  justify-content: center;
+const MutedNote = styled.p`
   color: ${({ theme }) => theme.colors.textMuted};
-  font-size: 14px;
-  margin-bottom: 16px;
-  text-align: center;
-  padding: 8px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  margin: ${({ theme }) => theme.space.xs} 0 0;
+`
+
+const ErrorNote = styled(MutedNote)`
+  color: ${({ theme }) => theme.colors.error};
 `
 
 const MiniStats = styled.div`
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-around;
+  gap: ${({ theme }) => theme.space.md} 0;
   text-align: center;
+`
+
+const MiniStatItem = styled.div`
+  flex: 1 1 25%;
+  min-width: 76px;
 `
 
 const MiniValue = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 17px;
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
 `
 
 const MiniLabel = styled.div`
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const WordRow = styled.div`
   display: flex;
   justify-content: space-between;
-  padding: 10px 0;
+  padding: ${({ theme }) => theme.space.sm} 0;
   border-bottom: 1px solid ${({ theme }) => theme.colors.border};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
 
   &:last-child {
     border-bottom: none;
   }
+`
+
+const WordRowDate = styled.span`
+  color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const EmptyNote = styled.p`
   color: ${({ theme }) => theme.colors.textMuted};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   margin: 0;
 `
 
-const BadgeGrid = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-`
-
-const Badge = styled.span<{ $earned: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 700;
-  padding: 6px 10px;
-  border: 2px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme, $earned }) => ($earned ? theme.colors.gold : theme.colors.surface)};
-  opacity: ${({ $earned }) => ($earned ? 1 : 0.45)};
-`
-
-const LevelHead = styled.div`
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 4px;
-`
-
-const LevelNum = styled.span`
-  font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 20px;
-  color: ${({ theme }) => theme.colors.primaryDark};
-`
-
-const LevelSub = styled.span`
-  font-size: 14px;
+const WordCount = styled.span`
+  font-size: ${({ theme }) => theme.fontSize.caption};
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
-const QuestList = styled.ul`
+const CtaLabel = styled.div`
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.primaryDark};
+  opacity: 0.8;
+`
+
+const CtaHeadline = styled.div`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.title};
+  color: ${({ theme }) => theme.colors.primaryDark};
+  margin: 2px 0 ${({ theme }) => theme.space.xs};
+`
+
+const PointsRow = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-top: ${({ theme }) => theme.space.xs};
+`
+
+const PointsNum = styled.span`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 900;
+  font-size: ${({ theme }) => theme.fontSize.heading};
+  color: ${({ theme }) => theme.colors.primaryDark};
+`
+
+const PointsUnit = styled.span`
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-size: ${({ theme }) => theme.fontSize.body};
+`
+
+const RankList = styled.ol`
   list-style: none;
-  margin: 12px 0 0;
+  margin: ${({ theme }) => theme.space.md} 0 0;
   padding: 0;
 `
 
-const QuestItem = styled.li<{ $done: boolean }>`
+const RankRow = styled.li<{ $me: boolean }>`
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 0;
-  border-bottom: 1px dashed ${({ theme }) => theme.colors.border};
-  font-size: 15px;
-  color: ${({ theme, $done }) => ($done ? theme.colors.text : theme.colors.textMuted)};
+  gap: ${({ theme }) => theme.space.sm};
+  padding: ${({ theme }) => theme.space.xs} 6px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  background: ${({ theme, $me }) => ($me ? theme.colors.goldSoft : 'transparent')};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  border-bottom: 1px solid ${({ theme }) => theme.colors.border};
 
   &:last-child {
     border-bottom: none;
   }
 `
 
-const QuestBox = styled.span<{ $done: boolean }>`
+const RankNum = styled.span`
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid ${({ theme }) => theme.colors.textMuted};
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 900;
-  background: ${({ theme, $done }) => ($done ? theme.colors.success : 'transparent')};
-  border-color: ${({ theme, $done }) => ($done ? theme.colors.success : theme.colors.textMuted)};
-  color: ${({ theme }) => theme.colors.surface};
+  width: 22px;
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  color: ${({ theme }) => theme.colors.textMuted};
 `
 
-const ReviewNote = styled.p`
-  font-size: 14px;
-  color: ${({ theme }) => theme.colors.textMuted};
-  margin: 14px 0 0;
+const RankName = styled.span`
+  flex: 1;
+  font-weight: 700;
+`
+
+const RankPoints = styled.span`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.label};
+  color: ${({ theme }) => theme.colors.primaryDark};
 `
 
 const MascotPreviewRow = styled.div`
   display: flex;
   align-items: center;
-  gap: 20px;
-  margin-bottom: 16px;
+  gap: ${({ theme }) => theme.space.lg};
+  margin-bottom: ${({ theme }) => theme.space.md};
 `
 
 const SwatchGrid = styled.div`
@@ -235,38 +316,78 @@ const Swatch = styled.button<{ $color: string; $active: boolean; $locked: boolea
   position: relative;
   width: 44px;
   height: 44px;
-  border: 3px solid ${({ theme, $active }) => ($active ? theme.colors.outline : theme.colors.border)};
+  border-radius: 50%;
+  border: 3px solid ${({ theme, $active }) => ($active ? theme.colors.primary : 'transparent')};
   background: ${({ $color }) => $color};
-  box-shadow: ${({ theme, $active }) => ($active ? theme.shadow.cardSm : 'none')};
+  box-shadow: ${({ $active }) => ($active ? '0 4px 10px rgba(22,22,29,0.15)' : 'none')};
   opacity: ${({ $locked }) => ($locked ? 0.35 : 1)};
   cursor: ${({ $locked }) => ($locked ? 'not-allowed' : 'pointer')};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active:not(:disabled) {
+    transform: scale(0.92);
+  }
 `
 
 const SlotLabel = styled.div`
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.textMuted};
-  margin-bottom: 8px;
+  margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
 const OptionPill = styled.button<{ $active: boolean; $locked: boolean }>`
   height: 44px;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 700;
-  border: 3px solid ${({ theme, $active }) => ($active ? theme.colors.outline : theme.colors.border)};
-  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
-  box-shadow: ${({ theme, $active }) => ($active ? theme.shadow.cardSm : 'none')};
+  padding: 0 ${({ theme }) => theme.space.md};
+  border: none;
+  // Capped rather than a literal pill (999px) — same reasoning as
+  // Button.tsx: a label longer than its slot's usual short words would
+  // balloon a true pill into a stadium shape once it wraps to two lines.
+  border-radius: ${({ theme }) => theme.radius.lg};
+  font-size: ${({ theme }) => theme.fontSize.label};
+  font-weight: 800;
+  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.bg)};
+  color: ${({ theme }) => theme.colors.text};
   opacity: ${({ $locked }) => ($locked ? 0.5 : 1)};
   cursor: ${({ $locked }) => ($locked ? 'not-allowed' : 'pointer')};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active:not(:disabled) {
+    transform: scale(0.94);
+  }
 `
 
 const SwatchLabel = styled.div`
-  font-size: 12px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
   color: ${({ theme }) => theme.colors.textMuted};
   text-align: center;
   margin-top: 4px;
   width: 44px;
+`
+
+const ModalTitle = styled.strong`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.title};
+`
+
+const LogoutLink = styled.button`
+  display: block;
+  margin: ${({ theme }) => theme.space.xl} auto 0;
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.sm};
+  border: none;
+  background: none;
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  cursor: pointer;
+
+  &:active:not(:disabled) {
+    opacity: 0.6;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 `
 
 function formatDuration(ms: number): string {
@@ -278,8 +399,9 @@ function formatDuration(ms: number): string {
 }
 
 function formatRelativeDate(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number)
+  const [y, m, d] = (dateStr ?? '').split('-').map(Number)
   const then = new Date(y, (m ?? 1) - 1, d ?? 1)
+  if (Number.isNaN(then.getTime())) return ''
   const now = new Date()
   now.setHours(0, 0, 0, 0)
   const diffDays = Math.round((now.getTime() - then.getTime()) / 86400000)
@@ -292,6 +414,10 @@ export default function MyPage() {
   const navigate = useNavigate()
   const { user, isLoading: isAuthLoading, signOutUser } = useAuth()
   const [progress, setProgress] = useState<ProgressData | null>(null)
+  const [showCustomize, setShowCustomize] = useState(false)
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | 'loading' | 'error'>('loading')
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
   const { references } = useSignReferences()
 
   useEffect(() => {
@@ -303,21 +429,51 @@ export default function MyPage() {
   }, [])
 
   const handleLogout = async () => {
-    await signOutUser()
-    navigate('/')
+    if (isLoggingOut) return
+    setLogoutError(null)
+    setIsLoggingOut(true)
+    try {
+      await signOutUser()
+      navigate('/')
+    } catch {
+      setLogoutError('로그아웃에 실패했어요. 잠시 후 다시 시도해주세요.')
+      setIsLoggingOut(false)
+    }
   }
 
   const levelPath = useMemo(
     () => (progress ? buildLevelPath(references, progress) : null),
     [references, progress],
   )
-  const dailyQuests = useMemo(() => (progress ? computeDailyQuests(progress) : []), [progress])
-  const weeklyQuests = useMemo(() => (progress ? computeWeeklyQuests(progress) : []), [progress])
-  const reviewWords = useMemo(() => (progress ? suggestReviewWords(progress) : []), [progress])
-
   const level = levelPath?.level ?? 0
+  const points = progress ? weeklyPoints(progress) : 0
   const resolvedMascot = resolveEquippedItems(progress?.equippedMascotItems, level)
   const mascotProps = resolvedToMascotProps(resolvedMascot)
+
+  const weekKey = currentWeekRange().start
+  // Only the null→loaded transition should re-trigger the write below, not
+  // every subsequent progress update (e.g. a mascot-equip click swaps in a
+  // new `progress` object without changing points/level, which would
+  // otherwise fire an unnecessary extra Firestore write+refetch per tap).
+  const hasProgress = progress !== null
+
+  useEffect(() => {
+    if (!user || !hasProgress) return
+    let cancelled = false
+    setLeaderboard('loading')
+    writeWeeklyScore(user, weekKey, points, level)
+      .then(() => fetchWeeklyLeaderboard(weekKey))
+      .then((entries) => {
+        if (!cancelled) setLeaderboard(entries)
+      })
+      .catch((err) => {
+        console.error('[leaderboard] failed to sync/fetch weekly score', err)
+        if (!cancelled) setLeaderboard('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user, hasProgress, weekKey, points, level])
 
   const handleEquip = (slot: MascotSlot, itemId: string, unlocked: boolean) => {
     if (!unlocked) return
@@ -326,241 +482,191 @@ export default function MyPage() {
 
   const streak = progress ? computeStreak(progress) : 0
   const wordsMastered = progress ? masteredCount(progress, 'word') : 0
-  const newWords = progress ? newlyMasteredCount(progress, 7) : 0
   const studyMs = progress ? totalStudyMs(progress) : 0
   const weeklyAvg = progress ? weeklyAverageMinutes(progress) : 0
   const accuracy = progress ? quizAccuracy(progress) : 0
   const wordList = progress?.wordList ?? []
 
-  const stats = [
-    {
-      label: '연속 학습',
-      value: `${streak}일`,
-      hint: streak > 0 ? '오늘까지 꾸준히 학습하고 있어요' : '오늘부터 시작해보세요',
-      bg: '#3B82F6',
-      fg: '#fff',
-    },
-    {
-      label: '학습한 단어',
-      value: `${wordsMastered}개`,
-      hint: newWords > 0 ? `지난 7일간 ${newWords}개 추가` : '단어 탭에서 학습을 시작해보세요',
-      bg: '#3CB043',
-      fg: '#fff',
-    },
-    {
-      label: '총 학습 시간',
-      value: formatDuration(studyMs),
-      hint: '학습하기·게임 화면에 머문 누적 시간',
-      bg: '#FFC531',
-      fg: '#1B1B2F',
-    },
-  ]
-
-  const miniStats = [
+  const quickStats = [
+    { value: `${wordsMastered}개`, label: '학습한 단어' },
+    { value: formatDuration(studyMs), label: '총 학습 시간' },
     { value: `${weeklyAvg}분`, label: '주간 평균' },
     { value: `${accuracy}%`, label: '퀴즈 정답률' },
-    { value: `${newWords}`, label: '새단어(7일)' },
-  ]
-
-  const badges = [
-    { label: '🔥 3일 연속 학습', earned: streak >= 3 },
-    { label: '📚 단어 10개 마스터', earned: wordsMastered >= 10 },
-    { label: '🎮 게임 첫 승리', earned: (progress?.sudokuClears ?? 0) > 0 || (progress?.kkoddleWins ?? 0) > 0 },
-    { label: '✨ 퀴즈 5문제 도전', earned: (progress?.quizAttempts ?? 0) >= 5 },
   ]
 
   if (isAuthLoading || !user) {
     return (
       <Card>
-        <p style={{ color: '#6B7290', fontSize: 13 }}>
-          {isAuthLoading ? '로그인 상태를 확인하는 중...' : '로그인 페이지로 이동 중...'}
-        </p>
+        <MutedNote>{isAuthLoading ? '로그인 상태를 확인하는 중...' : '로그인 페이지로 이동 중...'}</MutedNote>
       </Card>
     )
   }
 
   return (
     <>
-      <Title>마이페이지</Title>
+      <Card>
+        <HeroTop>
+          <MascotButton type="button" onClick={() => setShowCustomize(true)} title="마스코트 꾸미기">
+            <PixelMascot size={72} variant="full" {...mascotProps} />
+          </MascotButton>
+          <UserInfo>
+            <UserName>{user.displayName ?? '수어러'}</UserName>
+            <LevelPill>Lv.{level}</LevelPill>
+          </UserInfo>
+        </HeroTop>
 
-      <StatsRow>
-        {stats.map((s) => (
-          <StatCard key={s.label} $bg={s.bg} $fg={s.fg}>
-            <StatLabel>{s.label}</StatLabel>
-            <StatValue>{s.value}</StatValue>
-            <StatHint>{s.hint}</StatHint>
-          </StatCard>
-        ))}
-      </StatsRow>
+        <StreakBlock>
+          <StreakValue>{streak}</StreakValue>
+          <StreakMeta>
+            <StreakLabel>일 연속 학습</StreakLabel>
+            <StreakHint>{streak > 0 ? '오늘까지 꾸준히 이어가고 있어요' : '오늘부터 시작해보세요'}</StreakHint>
+          </StreakMeta>
+        </StreakBlock>
+      </Card>
 
-      <Grid>
+      {levelPath && (
+        <Section>
+          <AccentCard $accent="primary">
+            <CtaLabel>다음 학습</CtaLabel>
+            <CtaHeadline>
+              {levelPath.currentIndex < levelPath.nodes.length
+                ? `레슨 ${levelPath.currentIndex + 1}번`
+                : '모든 레슨을 완료했어요!'}
+            </CtaHeadline>
+            <MutedNote style={{ marginBottom: 16 }}>
+              총 {levelPath.nodes.length}개 레슨 중 {levelPath.level}개 완료
+            </MutedNote>
+            <Button style={{ width: '100%' }} onClick={() => navigate('/path')}>
+              이어서 학습하기 →
+            </Button>
+          </AccentCard>
+        </Section>
+      )}
+
+      <Section>
         <Card>
-          <CardHead>
-            <strong>학습 리포트</strong>
-          </CardHead>
-          <ChartPlaceholder>
-            아직 일별 그래프는 없지만, 아래 수치는 이 브라우저에 실제로 기록된 학습 데이터예요.
-          </ChartPlaceholder>
           <MiniStats>
-            {miniStats.map((m) => (
-              <div key={m.label}>
-                <MiniValue>{m.value}</MiniValue>
-                <MiniLabel>{m.label}</MiniLabel>
-              </div>
+            {quickStats.map((s) => (
+              <MiniStatItem key={s.label}>
+                <MiniValue>{s.value}</MiniValue>
+                <MiniLabel>{s.label}</MiniLabel>
+              </MiniStatItem>
             ))}
           </MiniStats>
         </Card>
+      </Section>
 
-        <Card>
-          <CardHead>
-            <strong>개인 단어장</strong>
-            <span style={{ fontSize: 12, color: '#6B7290' }}>{wordList.length}개</span>
-          </CardHead>
-          {wordList.length === 0 ? (
-            <EmptyNote>학습하기 &gt; 단어 탭에서 "☆ 내 단어장에 추가"를 눌러 채워보세요.</EmptyNote>
-          ) : (
-            wordList
-              .slice(0, 8)
-              .map((w) => (
-                <WordRow key={w.label}>
-                  <span>{w.label}</span>
-                  <span style={{ color: '#6B7290' }}>{formatRelativeDate(w.addedAt)}</span>
-                </WordRow>
-              ))
-          )}
-        </Card>
-      </Grid>
-
-      {levelPath && (
-        <div style={{ marginTop: 20 }}>
-          <Card>
-            <LevelHead>
-              <LevelNum>Lv.{levelPath.level}</LevelNum>
-              <LevelSub>
-                {levelPath.currentIndex < levelPath.nodes.length
-                  ? `다음 레슨: ${levelPath.currentIndex + 1}번`
-                  : '모든 레슨을 완료했어요!'}
-              </LevelSub>
-            </LevelHead>
-            <p style={{ color: '#6B7290', fontSize: 13, margin: '8px 0 16px' }}>
-              총 {levelPath.nodes.length}개 레슨 중 {levelPath.level}개 완료
-            </p>
-            <Button style={{ width: '100%' }} onClick={() => navigate('/path')}>
-              학습 경로 보기 →
-            </Button>
-          </Card>
-        </div>
-      )}
-
-      <div style={{ marginTop: 20 }}>
+      <Section>
         <Grid>
           <Card>
-            <strong>오늘의 퀘스트</strong>
-            <QuestList>
-              {dailyQuests.map((q) => (
-                <QuestItem key={q.id} $done={q.done}>
-                  <QuestBox $done={q.done}>{q.done ? '✓' : ''}</QuestBox>
-                  {q.label}
-                </QuestItem>
-              ))}
-            </QuestList>
-            {reviewWords.length > 0 && (
-              <ReviewNote>💡 오늘의 추천 복습: {reviewWords.join(', ')}</ReviewNote>
+            <CardHead>
+              <SectionTitle>개인 단어장</SectionTitle>
+              <WordCount>{wordList.length}개</WordCount>
+            </CardHead>
+            {wordList.length === 0 ? (
+              <EmptyNote>학습하기 &gt; 단어 탭에서 "☆ 내 단어장에 추가"를 눌러 채워보세요.</EmptyNote>
+            ) : (
+              wordList
+                .slice(0, 8)
+                .map((w) => (
+                  <WordRow key={w.label}>
+                    <span>{w.label}</span>
+                    <WordRowDate>{formatRelativeDate(w.addedAt)}</WordRowDate>
+                  </WordRow>
+                ))
             )}
           </Card>
+
           <Card>
-            <strong>이번 주 퀘스트</strong>
-            <QuestList>
-              {weeklyQuests.map((q) => (
-                <QuestItem key={q.id} $done={q.done}>
-                  <QuestBox $done={q.done}>{q.done ? '✓' : ''}</QuestBox>
-                  {q.label}
-                </QuestItem>
-              ))}
-            </QuestList>
+            <SectionTitle>이번 주 랭킹</SectionTitle>
+            <MutedNote>단어 학습·게임 클리어마다 자동으로 점수가 쌓여요.</MutedNote>
+            <PointsRow>
+              <PointsNum>{points}</PointsNum>
+              <PointsUnit>점</PointsUnit>
+            </PointsRow>
+            {leaderboard === 'loading' ? (
+              <MutedNote style={{ marginTop: 12 }}>순위를 불러오는 중...</MutedNote>
+            ) : leaderboard === 'error' ? (
+              <ErrorNote style={{ marginTop: 12 }}>순위를 불러오지 못했어요. 잠시 후 다시 시도해주세요.</ErrorNote>
+            ) : leaderboard.length === 0 ? (
+              <MutedNote style={{ marginTop: 12 }}>아직 이번 주 기록이 없어요. 첫 번째 순위의 주인공이 되어보세요!</MutedNote>
+            ) : (
+              <RankList>
+                {leaderboard.map((entry, i) => (
+                  <RankRow key={entry.uid} $me={entry.uid === user?.uid}>
+                    <RankNum>{i + 1}</RankNum>
+                    <RankName>{entry.displayName}</RankName>
+                    <RankPoints>{entry.points}점</RankPoints>
+                  </RankRow>
+                ))}
+              </RankList>
+            )}
           </Card>
         </Grid>
-      </div>
+      </Section>
 
-      <div style={{ marginTop: 20 }}>
-        <Card>
-          <strong>마스코트 꾸미기</strong>
-          <p style={{ color: '#6B7290', fontSize: 13, margin: '8px 0 16px' }}>
-            레벨을 올리면 옷·모자·목걸이가 하나씩 잠금 해제돼요.
-          </p>
-          <MascotPreviewRow>
-            <PixelMascot size={160} variant="full" {...mascotProps} />
-          </MascotPreviewRow>
-          {MASCOT_SLOTS.map(({ slot, label }) => (
-            <div key={slot} style={{ marginBottom: 18 }}>
-              <SlotLabel>{label}</SlotLabel>
-              <SwatchGrid>
-                {itemsForSlot(slot).map((item) => {
-                  const unlocked = isMascotItemUnlocked(item, level)
-                  const active = resolvedMascot[slot].id === item.id
-                  const isColorSlot = slot === 'palette' || slot === 'outfit'
-                  return (
-                    <div key={item.id}>
-                      {isColorSlot ? (
-                        <Swatch
-                          type="button"
-                          $color={item.value}
-                          $active={active}
-                          $locked={!unlocked}
-                          disabled={!unlocked}
-                          onClick={() => handleEquip(slot, item.id, unlocked)}
-                          title={unlocked ? item.label : `Lv.${item.unlockLevel} 달성 시 해금`}
-                        >
-                          {!unlocked && '🔒'}
-                        </Swatch>
-                      ) : (
-                        <OptionPill
-                          type="button"
-                          $active={active}
-                          $locked={!unlocked}
-                          disabled={!unlocked}
-                          onClick={() => handleEquip(slot, item.id, unlocked)}
-                          title={unlocked ? item.label : `Lv.${item.unlockLevel} 달성 시 해금`}
-                        >
-                          {unlocked ? item.label : '🔒'}
-                        </OptionPill>
-                      )}
-                      <SwatchLabel>{unlocked ? item.label : `Lv.${item.unlockLevel}`}</SwatchLabel>
-                    </div>
-                  )
-                })}
-              </SwatchGrid>
-            </div>
-          ))}
-        </Card>
-      </div>
+      <LogoutLink type="button" onClick={handleLogout} disabled={isLoggingOut}>
+        {isLoggingOut ? '로그아웃 중...' : '로그아웃'}
+      </LogoutLink>
+      {logoutError && <ErrorNote style={{ textAlign: 'center' }}>{logoutError}</ErrorNote>}
 
-      <div style={{ marginTop: 20 }}>
-        <Card>
-          <strong>업적</strong>
-          <p style={{ color: '#6B7290', fontSize: 13, marginTop: 8, marginBottom: 0 }}>
-            학습 기록에 따라 자동으로 달성됩니다.
-          </p>
-          <BadgeGrid>
-            {badges.map((b) => (
-              <Badge key={b.label} $earned={b.earned}>
-                {b.label}
-              </Badge>
+      {showCustomize && (
+        <ModalBackdrop onClick={() => setShowCustomize(false)}>
+          <ModalCard onClick={(e) => e.stopPropagation()}>
+            <CloseButton type="button" onClick={() => setShowCustomize(false)} aria-label="닫기">
+              ✕
+            </CloseButton>
+            <ModalTitle>마스코트 꾸미기</ModalTitle>
+            <MutedNote style={{ marginBottom: 16 }}>
+              레벨을 올리면 반바지·모자·목걸이가 하나씩 잠금 해제돼요.
+            </MutedNote>
+            <MascotPreviewRow>
+              <PixelMascot size={130} variant="full" {...mascotProps} />
+            </MascotPreviewRow>
+            {MASCOT_SLOTS.map(({ slot, label }) => (
+              <div key={slot} style={{ marginBottom: 18 }}>
+                <SlotLabel>{label}</SlotLabel>
+                <SwatchGrid>
+                  {itemsForSlot(slot).map((item) => {
+                    const unlocked = isMascotItemUnlocked(item, level)
+                    const active = resolvedMascot[slot].id === item.id
+                    const isColorSlot = slot === 'palette' || slot === 'outfit'
+                    return (
+                      <div key={item.id}>
+                        {isColorSlot ? (
+                          <Swatch
+                            type="button"
+                            $color={item.value}
+                            $active={active}
+                            $locked={!unlocked}
+                            disabled={!unlocked}
+                            onClick={() => handleEquip(slot, item.id, unlocked)}
+                            title={unlocked ? item.label : `Lv.${item.unlockLevel} 달성 시 해금`}
+                          >
+                            {!unlocked && '🔒'}
+                          </Swatch>
+                        ) : (
+                          <OptionPill
+                            type="button"
+                            $active={active}
+                            $locked={!unlocked}
+                            disabled={!unlocked}
+                            onClick={() => handleEquip(slot, item.id, unlocked)}
+                            title={unlocked ? item.label : `Lv.${item.unlockLevel} 달성 시 해금`}
+                          >
+                            {unlocked ? item.label : '🔒'}
+                          </OptionPill>
+                        )}
+                        <SwatchLabel>{unlocked ? item.label : `Lv.${item.unlockLevel}`}</SwatchLabel>
+                      </div>
+                    )
+                  })}
+                </SwatchGrid>
+              </div>
             ))}
-          </BadgeGrid>
-        </Card>
-      </div>
-
-      <div style={{ marginTop: 20 }}>
-        <Card>
-          <p style={{ color: '#6B7290', fontSize: 13, margin: '0 0 12px' }}>
-            {user.displayName ?? '수어러'}님으로 로그인되어 있습니다.
-          </p>
-          <Button $variant="secondary" style={{ width: '100%' }} onClick={handleLogout}>
-            로그아웃
-          </Button>
-        </Card>
-      </div>
+          </ModalCard>
+        </ModalBackdrop>
+      )}
     </>
   )
 }

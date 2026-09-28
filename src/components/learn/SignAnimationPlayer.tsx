@@ -94,8 +94,8 @@ const Canvas = styled.canvas`
 
 const Placeholder = styled.p`
   color: #9aa0c3;
-  font-size: 15px;
-  padding: 0 20px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  padding: 0 ${({ theme }) => theme.space.md};
   text-align: center;
 `
 
@@ -104,13 +104,19 @@ const PlayButton = styled.button`
   bottom: 10px;
   right: 10px;
   z-index: 2;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   color: white;
   border: none;
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 14px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  padding: 6px 14px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s ease;
+
+  &:active {
+    transform: scale(0.94);
+    background: rgba(255, 255, 255, 0.26);
+  }
 `
 
 /** Plays back a recorded sign as a looping skeleton animation — the dataset has no raw video. */

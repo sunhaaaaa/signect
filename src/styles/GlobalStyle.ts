@@ -13,19 +13,19 @@ export const GlobalStyle = createGlobalStyle`
     margin: 0;
     font-family: ${({ theme }) => theme.fonts.body};
     background-color: ${({ theme }) => theme.colors.bg};
-    background-image:
-      repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px, transparent 1px, transparent 4px),
-      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px, transparent 1px, transparent 4px);
-    background-attachment: fixed;
     color: ${({ theme }) => theme.colors.text};
-    image-rendering: pixelated;
+    // Korean line-breaking defaults to breaking between any two syllable
+    // blocks (mid-word), unlike Latin text which breaks at spaces — reads
+    // as broken UI copy at narrow widths. keep-all restricts breaks to the
+    // natural spacing units (eojeol), same fix applied piecemeal on Login's
+    // subtitle before this was pulled up to apply everywhere.
+    word-break: keep-all;
   }
 
   h1, h2, h3 {
     font-family: ${({ theme }) => theme.fonts.heading};
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    line-height: 1.6;
+    letter-spacing: -0.3px;
+    line-height: 1.35;
   }
 
   button {
@@ -39,7 +39,7 @@ export const GlobalStyle = createGlobalStyle`
   }
 
   ::selection {
-    background: ${({ theme }) => theme.colors.gold};
-    color: ${({ theme }) => theme.colors.outline};
+    background: ${({ theme }) => theme.colors.goldSoft};
+    color: ${({ theme }) => theme.colors.text};
   }
 `

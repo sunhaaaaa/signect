@@ -29,6 +29,8 @@ export interface ProgressData {
   gameClearDates: string[]
   /** Equipped mascot item id per slot ("palette"/"outfit"/"hat"/"necklace"), see lib/mascotItems.ts. */
   equippedMascotItems?: Record<string, string>
+  /** Gamification points earned, bucketed by Monday-start week key (see currentWeekRange). Powers the weekly ranking once that exists. */
+  pointsByWeek: Record<string, number>
 }
 
 function emptyProgress(): ProgressData {
@@ -42,6 +44,7 @@ function emptyProgress(): ProgressData {
     sudokuClears: 0,
     kkoddleWins: 0,
     gameClearDates: [],
+    pointsByWeek: {},
   }
 }
 
@@ -83,12 +86,19 @@ function touchGameClear(data: ProgressData) {
   if (!data.gameClearDates.includes(t)) data.gameClearDates.push(t)
 }
 
+/** Awards gamification points into the current week's bucket (see currentWeekRange). */
+function addPoints(data: ProgressData, amount: number) {
+  const week = currentWeekRange().start
+  data.pointsByWeek[week] = (data.pointsByWeek[week] ?? 0) + amount
+}
+
 /** Call when the learner successfully matches an item for the first time. Idempotent per key. */
 export function markMastered(category: string, label: string): ProgressData {
   const data = loadProgress()
   const key = `${category}:${label}`
   if (!data.mastered.some((m) => m.key === key)) {
     data.mastered.push({ key, date: todayKey() })
+    addPoints(data, 10)
   }
   touchActivity(data)
   save(data)
@@ -134,7 +144,10 @@ export function isInWordList(label: string, data: ProgressData = loadProgress())
 export function recordQuizResult(correct: boolean): ProgressData {
   const data = loadProgress()
   data.quizAttempts += 1
-  if (correct) data.quizCorrect += 1
+  if (correct) {
+    data.quizCorrect += 1
+    addPoints(data, 5)
+  }
   touchActivity(data)
   save(data)
   return data
@@ -143,6 +156,7 @@ export function recordQuizResult(correct: boolean): ProgressData {
 export function recordSudokuClear(): ProgressData {
   const data = loadProgress()
   data.sudokuClears += 1
+  addPoints(data, 30)
   touchActivity(data)
   touchGameClear(data)
   save(data)
@@ -152,6 +166,7 @@ export function recordSudokuClear(): ProgressData {
 export function recordKkoddleWin(): ProgressData {
   const data = loadProgress()
   data.kkoddleWins += 1
+  addPoints(data, 50)
   touchActivity(data)
   touchGameClear(data)
   save(data)
@@ -228,4 +243,9 @@ export function currentWeekRange(): { start: string; end: string } {
   const sunday = new Date(monday)
   sunday.setDate(monday.getDate() + 6)
   return { start: dateKey(monday), end: dateKey(sunday) }
+}
+
+/** Points earned in the current week — will back the weekly ranking once accounts sync this across users. */
+export function weeklyPoints(data: ProgressData): number {
+  return data.pointsByWeek[currentWeekRange().start] ?? 0
 }
