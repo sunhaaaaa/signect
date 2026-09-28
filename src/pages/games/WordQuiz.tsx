@@ -12,7 +12,7 @@ import { useSignReferences } from '../../hooks/useSignReferences'
 import { useWordMotionReference } from '../../hooks/useWordMotionReference'
 import { useMotionRecorder } from '../../hooks/useMotionRecorder'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
-import { dtwScore } from '../../lib/dtw'
+import { dtwScore, trimToMotion } from '../../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../../lib/signMatcher'
 import { loadProgress, recordQuizResult } from '../../lib/progressStore'
 
@@ -112,8 +112,19 @@ export default function WordQuiz() {
     [wordRefs, currentWord],
   )
   const hasReference = targets.length > 0
+  // A word can have several independent recordings (one per AIHub signer
+  // chunk), and some are near-motionless due to source annotation issues
+  // (see scripts/build-word-references.mjs's motionQualityFromAnim) —
+  // picking the plain first match risked locking a word to a broken
+  // reference even when a healthy sibling exists. Highest `motion` wins;
+  // reduce keeps the first entry on a tie/all-missing, so this degrades
+  // exactly to the old "first match" behavior when no motion data exists.
+  const nonMirrorTargets = targets.filter((t) => !t.id.endsWith('-mirror'))
   const animationSignId = hasReference
-    ? (targets.find((t) => !t.id.endsWith('-mirror'))?.id ?? targets[0].id)
+    ? nonMirrorTargets.reduce(
+        (best, t) => ((t.motion ?? 0) > (best.motion ?? 0) ? t : best),
+        nonMirrorTargets[0] ?? targets[0],
+      )?.id
     : undefined
   const referenceSequence = useWordMotionReference(animationSignId)
 
@@ -141,7 +152,7 @@ export default function WordQuiz() {
       motion.stop()
       if (motion.sequence.length >= 5 && referenceSequence && referenceSequence.length >= 5) {
         setRecordingHint(null)
-        const s = dtwScore(motion.sequence, referenceSequence)
+        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setAttempt({ score: s, isMatch: matched })
         // Score display always updates so a replay still shows an honest

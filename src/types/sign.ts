@@ -17,4 +17,12 @@ export interface SignReference {
   vector: number[]
   /** Present for motion (non-static) captures — the full per-frame path, for DTW matching. */
   sequence?: number[][]
+  /**
+   * Average frame-to-frame hand-shape change (0 = static/no real motion, see
+   * scripts/build-word-references.mjs's motionQualityFromAnim). Only
+   * meaningful for word/motion references — a word can have several
+   * independent recordings (one per AIHub signer chunk), and this is what
+   * lets callers pick the best one instead of an arbitrary first match.
+   */
+  motion?: number
 }

@@ -1,6 +1,18 @@
 import type { RefObject } from 'react'
-import styled from 'styled-components'
+import styled, { keyframes } from 'styled-components'
 import { Button } from '../ui/Button'
+
+// A brief, single-shot pulse the instant the border goes correct — plays
+// once per fresh correct (CSS restarts a keyframe animation whenever the
+// element's animation-name toggles off then on, which $status flipping away
+// from 'correct' and back does), and simply holds at its end state if
+// correct persists across many frames, so continuous-recognition callers
+// (the games) don't get a looping distraction.
+const correctPulse = keyframes`
+  0% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0.5); }
+  45% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 16px rgba(52, 199, 89, 0.18); }
+  100% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0); }
+`
 
 const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   position: relative;
@@ -19,6 +31,7 @@ const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
           ? theme.colors.error
           : 'transparent'};
   transition: box-shadow 0.2s ease;
+  animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
 `
 
 const Video = styled.video`
@@ -90,6 +103,9 @@ interface HandCameraPanelProps {
   statusText?: string
   footer?: React.ReactNode
   borderStatus?: 'idle' | 'correct' | 'incorrect'
+  /** Full-box overlay (z-index above statusText/footer) — e.g. MatchCelebration.
+   * Caller is responsible for not also passing statusText when this covers it. */
+  overlay?: React.ReactNode
 }
 
 /** Reusable webcam + hand-landmark overlay panel, shared by Learn and the sign-input games. */
@@ -102,11 +118,13 @@ export function HandCameraPanel({
   statusText,
   footer,
   borderStatus = 'idle',
+  overlay,
 }: HandCameraPanelProps) {
   return (
     <Box $status={isActive ? borderStatus : 'idle'}>
       {isActive && <LiveBadge>● LIVE</LiveBadge>}
       {isActive && statusText && <StatusBadge>{statusText}</StatusBadge>}
+      {isActive && overlay}
       <Video ref={videoRef} autoPlay playsInline muted style={{ display: isActive ? 'block' : 'none' }} />
       <LandmarkCanvas ref={canvasRef} />
       {!isActive && (

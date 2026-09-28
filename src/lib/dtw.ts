@@ -1,5 +1,54 @@
 import { cosineSimilarity, mirrorSequence, similarityToScore } from './handVector'
 
+// Below this frame-to-frame shape change, a frame counts as "not really
+// moving yet/anymore" for trimming purposes — same order of magnitude as
+// the near-static threshold used to flag bad AIHub reference data
+// elsewhere, since it's measuring the same thing (avg 1-cosineSimilarity
+// between consecutive frames).
+const MOTION_THRESHOLD = 0.0015
+// Frames of slack kept on each side of the detected motion, so the trim
+// doesn't clip the pose right at the edge of the real sign.
+const TRIM_PADDING = 2
+const MIN_TRIMMED_LENGTH = 5
+
+/**
+ * Trims the near-static lead-in/lead-out from a live recording before DTW
+ * scoring. AIHub reference sequences are pre-cut to the labeled motion
+ * window; a user's own recording is bounded by button-press reaction time
+ * instead, which routinely leaves a few "hand not moving yet" frames at the
+ * start and "already stopped" frames at the end — DTW has to spend part of
+ * its alignment budget absorbing that dead time, which drags the score down
+ * even for an otherwise-correct attempt. Trims to the span between the
+ * first and last frame whose change from its neighbor exceeds
+ * MOTION_THRESHOLD, plus a little padding. Falls back to the untrimmed
+ * sequence whenever the result would be ambiguous or too short (no motion
+ * found at all, or trimming would leave too few frames) — worst case this
+ * is a no-op, never a more aggressive cut than the untrimmed original.
+ */
+export function trimToMotion(sequence: number[][]): number[][] {
+  if (sequence.length < MIN_TRIMMED_LENGTH) return sequence
+
+  const frameCost: number[] = []
+  for (let i = 1; i < sequence.length; i++) {
+    frameCost.push(1 - cosineSimilarity(sequence[i - 1], sequence[i]))
+  }
+
+  let firstMoving = -1
+  let lastMoving = -1
+  for (let i = 0; i < frameCost.length; i++) {
+    if (frameCost[i] > MOTION_THRESHOLD) {
+      if (firstMoving === -1) firstMoving = i
+      lastMoving = i
+    }
+  }
+  if (firstMoving === -1) return sequence // no detected motion — leave it alone
+
+  const start = Math.max(0, firstMoving - TRIM_PADDING)
+  const end = Math.min(sequence.length, lastMoving + 1 + TRIM_PADDING)
+  const trimmed = sequence.slice(start, end)
+  return trimmed.length >= MIN_TRIMMED_LENGTH ? trimmed : sequence
+}
+
 /**
  * Dynamic Time Warping between two sequences of hand vectors. Unlike a
  * single averaged vector, this compares the actual motion path — needed for

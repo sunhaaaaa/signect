@@ -188,8 +188,16 @@ export function buildLevelPath(references: SignReference[], progress: ProgressDa
     }
   })
 
-  const level = nodes.filter((n) => n.done).length
-  const currentIndex = nodes.findIndex((n) => !n.done)
+  // `level` MUST be the count of consecutively-done nodes from the start
+  // (i.e. the same value as currentIndex), not a raw count of every node
+  // whose items happen to be mastered — Learn.tsx's free-practice mode lets
+  // a learner master any word in any order, completely independent of the
+  // shuffled level-path sequence, so a node far ahead of the learner's
+  // actual path position can end up "done" before earlier nodes are.
+  // Counting only the unbroken run from the start keeps that from inflating
+  // the displayed level or unlocking level-gated mascot items early.
+  const firstNotDone = nodes.findIndex((n) => !n.done)
+  const currentIndex = firstNotDone === -1 ? nodes.length : firstNotDone
 
-  return { nodes, level, currentIndex: currentIndex === -1 ? nodes.length : currentIndex }
+  return { nodes, level: currentIndex, currentIndex }
 }

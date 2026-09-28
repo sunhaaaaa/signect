@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
@@ -140,6 +140,18 @@ export default function Dictionary() {
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
   const [topic, setTopic] = useState('all')
   const [selected, setSelected] = useState<string | null>(null)
+
+  // Re-sync from the URL when it changes without a matching local keystroke —
+  // e.g. a link elsewhere in the app (MyPage's review-word chips, a future
+  // "search this word" action) navigates to /dictionary?q=X while this page
+  // is already mounted. React Router doesn't remount on a same-route query
+  // change, so without this the search box would silently keep showing
+  // whatever was typed before, ignoring the new q. A no-op while the user is
+  // just typing, since handleQueryChange keeps searchParams in lockstep.
+  useEffect(() => {
+    const q = searchParams.get('q') ?? ''
+    setQuery((prev) => (prev === q ? prev : q))
+  }, [searchParams])
 
   const handleQueryChange = (value: string) => {
     setQuery(value)

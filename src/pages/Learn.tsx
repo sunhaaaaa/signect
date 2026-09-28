@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { keyframes } from 'styled-components'
 import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -10,12 +10,13 @@ import { useSignReferences } from '../hooks/useSignReferences'
 import { useWordMotionReference } from '../hooks/useWordMotionReference'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
-import { dtwScore } from '../lib/dtw'
+import { dtwScore, trimToMotion } from '../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
 import { markMastered, toggleWordListEntry, isInWordList, loadProgress, masteredCount } from '../lib/progressStore'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
 import { PracticeStage } from '../components/learn/PracticeStage'
+import { MatchCelebration } from '../components/learn/MatchCelebration'
 import { PixelGlyph, TOPIC_ICON_KIND, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 import {
   LEARN_TABS,
@@ -143,12 +144,23 @@ const CurrentTopicLabel = styled.span`
   margin-left: ${({ theme }) => theme.space.sm};
 `
 
+// One-time entrance for the practice screen — plays when this branch first
+// mounts (switching in from the item list), not on every word (re-renders
+// within the same mounted branch don't retrigger a CSS animation, and
+// deliberately not forcing a remount per word since that would tear down
+// and recreate the live <video>/<canvas> elements on every "다음" click).
+const popIn = keyframes`
+  0% { opacity: 0; transform: translateY(14px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+`
+
 const WordHeader = styled.div`
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: ${({ theme }) => theme.space.sm};
   margin-bottom: ${({ theme }) => theme.space.sm};
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
 `
 
 const WordTitle = styled.h1`
@@ -171,6 +183,11 @@ const HeaderProgressTrack = styled.div`
   background: ${({ theme }) => theme.colors.bg};
   overflow: hidden;
   margin-bottom: ${({ theme }) => theme.space.lg};
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.04s both;
+`
+
+const StagePop = styled.div`
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.1s both;
 `
 
 const HeaderProgressFill = styled.div<{ $pct: number }>`
@@ -178,6 +195,14 @@ const HeaderProgressFill = styled.div<{ $pct: number }>`
   height: 100%;
   background: ${({ theme }) => theme.colors.gold};
   transition: width 0.2s steps(6);
+`
+
+// See HandCameraPanel.tsx's identical correctPulse for why this is a
+// single-shot animation rather than an infinite one.
+const correctPulse = keyframes`
+  0% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0.5); }
+  45% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 16px rgba(52, 199, 89, 0.18); }
+  100% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0); }
 `
 
 const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
@@ -197,6 +222,7 @@ const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
           ? theme.colors.error
           : 'transparent'};
   transition: box-shadow 0.2s ease;
+  animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
 `
 
 const ScoreBadge = styled.span<{ $status: 'idle' | 'correct' | 'incorrect' }>`
@@ -324,6 +350,7 @@ const IntroProgress = styled.div`
 
 const ActionArea = styled.div`
   padding-top: ${({ theme }) => theme.space.sm};
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.16s both;
 `
 
 const WordListGrid = styled.div`
@@ -580,8 +607,19 @@ export default function Learn() {
 
   const hasReference = targets.length > 0
   const isWordTab = tab === 'word'
+  // Prefer whichever sibling entry (across signer chunks) actually has real
+  // motion — a word can have several REAL01/REAL02/... entries sharing a
+  // label, and blindly taking the first one risks picking a near-static
+  // reference when a healthy sibling exists. See build-word-references.mjs's
+  // `motion` field.
+  const nonMirrorWordTargets = targets.filter((t) => !t.id.endsWith('-mirror'))
   const animationSignId =
-    isWordTab && hasReference ? (targets.find((t) => !t.id.endsWith('-mirror'))?.id ?? targets[0].id) : undefined
+    isWordTab && hasReference
+      ? nonMirrorWordTargets.reduce(
+          (best, t) => ((t.motion ?? 0) > (best.motion ?? 0) ? t : best),
+          nonMirrorWordTargets[0] ?? targets[0],
+        )?.id
+      : undefined
 
   // Words carry real motion, so a single averaged pose can't verify them —
   // record a short attempt and compare its whole path via DTW instead.
@@ -610,7 +648,11 @@ export default function Learn() {
       } else if (!referenceSequence || referenceSequence.length < 5) {
         setAttemptError('이 단어는 채점용 동작 데이터가 부족해요. 다른 단어로 시도해보세요.')
       } else {
-        const s = dtwScore(motion.sequence, referenceSequence)
+        // Button-press reaction time leaves a few "not moving yet/anymore"
+        // frames at the edges of a live recording that the pre-cut AIHub
+        // reference doesn't have — trim those before scoring so DTW isn't
+        // spending its alignment budget absorbing dead time. See dtw.ts.
+        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setAttempt({ score: s, isMatch: matched })
         setAttemptError(null)
@@ -820,6 +862,7 @@ export default function Learn() {
             <HeaderProgressFill $pct={curriculum.length > 0 ? ((index + 1) / curriculum.length) * 100 : 0} />
           </HeaderProgressTrack>
 
+          <StagePop>
           <PracticeStage
             cameraLabel="내 카메라"
             guideLabel="가이드 영상"
@@ -837,7 +880,10 @@ export default function Learn() {
                           : '손을 카메라에 보여주세요'}
                   </ModelBadge>
                 )}
-                {isActive && !isModelLoading && (
+                {isActive && !isModelLoading && isWordTab && attempt?.isMatch && (
+                  <MatchCelebration score={attempt.score} />
+                )}
+                {isActive && !isModelLoading && !(isWordTab && attempt?.isMatch) && (
                   <ScoreBadge $status={status}>
                     {isWordTab
                       ? !hasReference
@@ -885,6 +931,7 @@ export default function Learn() {
               )
             }
           />
+          </StagePop>
 
           <ActionArea>
             <HintList>

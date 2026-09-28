@@ -20,8 +20,18 @@ export function fetchAnimation(baseId: string): Promise<AnimData | null> {
     animationCache.set(
       baseId,
       fetch(`/data/animations/${baseId}.json`)
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .catch(() => {
+          // Drop the cache entry rather than permanently caching a `null`
+          // result — a transient network blip or a word whose animation
+          // file genuinely hadn't landed yet (the reference dataset is
+          // actively growing) would otherwise "not found" that word for
+          // the rest of the session with no way to recover short of a full
+          // reload. This caller still resolves to null so it isn't left
+          // hanging; the next fetchAnimation(baseId) call just retries.
+          animationCache.delete(baseId)
+          return null
+        }),
     )
   }
   return animationCache.get(baseId)!

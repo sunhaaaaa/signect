@@ -125,6 +125,69 @@ function normalize2D(points) {
   return vector
 }
 
+// Mirrors src/lib/animationData.ts's extractDominantHandSequence and
+// src/lib/handVector.ts's cosineSimilarity so `motion` (below) measures
+// quality in exactly the space dtwScore actually compares in at runtime —
+// see that pair of functions' docstrings for why raw pixel movement isn't
+// the right metric (translation/scale don't matter, only hand-shape change
+// frame to frame does).
+function isValidAnimPoint([x, y]) {
+  return x >= 0 && y >= 0
+}
+
+function animHandSpan(hand) {
+  const [wx, wy] = hand[0]
+  const [mx, my] = hand[MIDDLE_MCP]
+  const span = Math.hypot(mx - wx, my - wy)
+  return span > 1e-6 ? span : 1
+}
+
+function extractDominantHandSequenceFromAnim(frames) {
+  let leftValid = 0
+  let rightValid = 0
+  for (const f of frames) {
+    if (isValidAnimPoint(f.left[0])) leftValid++
+    if (isValidAnimPoint(f.right[0])) rightValid++
+  }
+  const useLeft = leftValid >= rightValid
+  const sequence = []
+  for (const f of frames) {
+    const hand = useLeft ? f.left : f.right
+    const wrist = hand[0]
+    if (!isValidAnimPoint(wrist) || !isValidAnimPoint(hand[MIDDLE_MCP])) continue
+    const span = animHandSpan(hand)
+    const vector = []
+    for (const [x, y] of hand) vector.push((x - wrist[0]) / span, (y - wrist[1]) / span)
+    sequence.push(vector)
+  }
+  return sequence
+}
+
+function cosineSim(a, b) {
+  let dot = 0
+  let normA = 0
+  let normB = 0
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i]
+    normA += a[i] * a[i]
+    normB += b[i] * b[i]
+  }
+  if (normA === 0 || normB === 0) return 0
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB))
+}
+
+/** Average frame-to-frame (1 - cosine similarity) of the animation's dominant
+ * hand — near 0 means the hand shape barely changes across the whole clip
+ * (AIHub morpheme-boundary annotation missing the actual sign), which makes
+ * a reference unreliable regardless of how confident the raw keypoints are. */
+function motionQualityFromAnim(frames) {
+  const sequence = extractDominantHandSequenceFromAnim(frames)
+  if (sequence.length < 2) return 0
+  let sum = 0
+  for (let i = 1; i < sequence.length; i++) sum += 1 - cosineSim(sequence[i - 1], sequence[i])
+  return sum / (sequence.length - 1)
+}
+
 function mirrorX(vector) {
   const out = new Array(vector.length)
   for (let i = 0; i < vector.length; i += 2) {
@@ -148,6 +211,73 @@ function toAnimPoints(points) {
   return points.map((p) => (p.c >= POINT_CONF_MIN ? [Math.round(p.x), Math.round(p.y)] : [-1, -1]))
 }
 
+const MOTION_HEALTHY_THRESHOLD = 0.001
+// When the annotated [start, end] window looks near-static, search this many
+// extra frames on either side for a same-width sub-range with real motion —
+// see the comment above the widening block in processSequence for why. Kept
+// small deliberately: a wider margin found more "rescues" but sampling
+// showed the ones that actually crossed the healthy threshold needed a
+// 33-43% window shift to get there, which risks confidently presenting
+// transition motion (hand settling in/out) as the verified sign — worse
+// than staying honestly near-static. This stays to a handful of frames, a
+// plausible boundary-annotation nudge, not a search for motion elsewhere.
+const WIDEN_MARGIN_FRAMES = 8
+
+/** One parsed record per frame index in [lo, hi] (positional — null where
+ * `people` is missing), so a same-width window can be re-evaluated by
+ * slicing this array instead of re-reading files per candidate position. */
+function readFrameRecords(seqDir, frameFiles, lo, hi) {
+  const records = []
+  for (let i = lo; i <= hi; i++) {
+    const frame = loadJSON(path.join(seqDir, frameFiles[i]))
+    const people = frame.people
+    if (!people) {
+      records.push(null)
+      continue
+    }
+    const leftPts = toPoints(people.hand_left_keypoints_2d, 21)
+    const rightPts = toPoints(people.hand_right_keypoints_2d, 21)
+    const posePts = toPoints(people.pose_keypoints_2d, POSE_POINT_COUNT)
+    const leftOk = leftPts[0].c >= WRIST_CONF_MIN && meanConfidence(leftPts) >= CONF_THRESHOLD
+    const rightOk = rightPts[0].c >= WRIST_CONF_MIN && meanConfidence(rightPts) >= CONF_THRESHOLD
+    records.push({
+      leftVec: leftOk ? normalize2D(leftPts) : null,
+      rightVec: rightOk ? normalize2D(rightPts) : null,
+      anim: { pose: toAnimPoints(posePts), left: toAnimPoints(leftPts), right: toAnimPoints(rightPts) },
+    })
+  }
+  return records
+}
+
+/** Collapses a slice of frame records into {leftSamples, rightSamples, animFrames} — same shape processSequence built inline before the widening logic existed. */
+function buildFromRecords(records) {
+  const leftSamples = []
+  const rightSamples = []
+  const animFrames = []
+  for (const r of records) {
+    if (!r) continue
+    if (r.leftVec) leftSamples.push(r.leftVec)
+    if (r.rightVec) rightSamples.push(r.rightVec)
+    animFrames.push(r.anim)
+  }
+  return { leftSamples, rightSamples, animFrames }
+}
+
+function bestSamples(leftSamples, rightSamples) {
+  return leftSamples.length >= rightSamples.length ? leftSamples : rightSamples
+}
+
+/** Average frame-to-frame (1 - cosine similarity) of build-time normalized
+ * samples — same shape-change metric as motionQualityFromAnim, computed
+ * directly on `samples` instead of round-tripping through a written
+ * animation file. */
+function sampleMotionQuality(samples) {
+  if (samples.length < 2) return 0
+  let sum = 0
+  for (let i = 1; i < samples.length; i++) sum += 1 - cosineSim(samples[i - 1], samples[i])
+  return sum / (samples.length - 1)
+}
+
 function processSequence(seqId, keypointDir, morpheme) {
   const entry = morpheme.data?.[0]
   const label = entry?.attributes?.[0]?.name
@@ -164,38 +294,58 @@ function processSequence(seqId, keypointDir, morpheme) {
   const fps = frameFiles.length / duration
   const startFrame = Math.max(0, Math.floor(start * fps))
   const endFrame = Math.min(frameFiles.length - 1, Math.ceil(end * fps))
+  const width = endFrame - startFrame + 1
 
-  const leftSamples = []
-  const rightSamples = []
-  const animFrames = []
-
-  for (let i = startFrame; i <= endFrame; i++) {
-    const frame = loadJSON(path.join(seqDir, frameFiles[i]))
-    const people = frame.people
-    if (!people) continue
-
-    const leftPts = toPoints(people.hand_left_keypoints_2d, 21)
-    const rightPts = toPoints(people.hand_right_keypoints_2d, 21)
-    const posePts = toPoints(people.pose_keypoints_2d, POSE_POINT_COUNT)
-
-    if (leftPts[0].c >= WRIST_CONF_MIN && meanConfidence(leftPts) >= CONF_THRESHOLD) {
-      leftSamples.push(normalize2D(leftPts))
-    }
-    if (rightPts[0].c >= WRIST_CONF_MIN && meanConfidence(rightPts) >= CONF_THRESHOLD) {
-      rightSamples.push(normalize2D(rightPts))
-    }
-
-    animFrames.push({
-      pose: toAnimPoints(posePts),
-      left: toAnimPoints(leftPts),
-      right: toAnimPoints(rightPts),
-    })
-  }
-
-  const samples = leftSamples.length >= rightSamples.length ? leftSamples : rightSamples
+  const narrowRecords = readFrameRecords(seqDir, frameFiles, startFrame, endFrame)
+  const narrowBuilt = buildFromRecords(narrowRecords)
+  let samples = bestSamples(narrowBuilt.leftSamples, narrowBuilt.rightSamples)
   if (samples.length < MIN_VALID_FRAMES) return null
 
-  return { label, vector: averageVectors(samples), fps, frames: animFrames }
+  let quality = sampleMotionQuality(samples)
+  let bestVector = averageVectors(samples)
+  let bestAnimFrames = narrowBuilt.animFrames
+  let widened = false
+
+  // AIHub's own morpheme-boundary annotation is sometimes off for a given
+  // word slot (verified: healthy words' cross-signer siblings stay healthy
+  // ~80% of the time, but already-near-static words' siblings stay
+  // near-static ~90% of the time — that gap points at the annotation, not
+  // signer-specific noise). When the annotated window itself looks
+  // near-static, search a bit wider around it for a same-width sub-range
+  // with real motion, in case the boundary was just shifted rather than the
+  // sign being genuinely absent. Only runs for that minority of sequences —
+  // an already-healthy window is used exactly as annotated, unchanged.
+  if (quality < MOTION_HEALTHY_THRESHOLD) {
+    const wideLo = Math.max(0, startFrame - WIDEN_MARGIN_FRAMES)
+    const wideHi = Math.min(frameFiles.length - 1, endFrame + WIDEN_MARGIN_FRAMES)
+    if (wideLo < startFrame || wideHi > endFrame) {
+      const beforeRecords = wideLo < startFrame ? readFrameRecords(seqDir, frameFiles, wideLo, startFrame - 1) : []
+      const afterRecords = wideHi > endFrame ? readFrameRecords(seqDir, frameFiles, endFrame + 1, wideHi) : []
+      const records = [...beforeRecords, ...narrowRecords, ...afterRecords]
+      const narrowOffset = beforeRecords.length
+
+      for (let offset = 0; offset + width <= records.length; offset++) {
+        if (offset === narrowOffset) continue // already evaluated above
+        const built = buildFromRecords(records.slice(offset, offset + width))
+        const candidateSamples = bestSamples(built.leftSamples, built.rightSamples)
+        if (candidateSamples.length < MIN_VALID_FRAMES) continue
+        const candidateQuality = sampleMotionQuality(candidateSamples)
+        if (candidateQuality > quality) {
+          quality = candidateQuality
+          bestVector = averageVectors(candidateSamples)
+          bestAnimFrames = built.animFrames
+          // NOTE: this fires on ANY improvement, however marginal (with ~40
+          // candidate positions tried, some trivially-higher match is almost
+          // always found) — it does NOT mean the sequence became usable.
+          // `crossedThreshold` below is the metric that actually means that.
+          widened = true
+        }
+      }
+    }
+  }
+
+  const crossedThreshold = widened && quality >= MOTION_HEALTHY_THRESHOLD
+  return { label, vector: bestVector, fps, frames: bestAnimFrames, motion: quality, widened, crossedThreshold }
 }
 
 function main() {
@@ -210,6 +360,8 @@ function main() {
   const newResults = []
   let processed = 0
   let skipped = 0
+  let widenedAny = 0
+  let widenedCrossedThreshold = 0
 
   fs.mkdirSync(ANIM_DIR, { recursive: true })
 
@@ -234,12 +386,13 @@ function main() {
       }
 
       const id = `word-${seqId}`
-      newResults.push({ id, label: result.label, category: 'word', vector: result.vector })
+      newResults.push({ id, label: result.label, category: 'word', vector: result.vector, motion: result.motion })
       newResults.push({
         id: `${id}-mirror`,
         label: result.label,
         category: 'word',
         vector: mirrorX(result.vector),
+        motion: result.motion,
       })
 
       fs.writeFileSync(
@@ -247,6 +400,8 @@ function main() {
         JSON.stringify({ id, label: result.label, fps: result.fps, frames: result.frames }),
       )
 
+      if (result.widened) widenedAny++
+      if (result.crossedThreshold) widenedCrossedThreshold++
       processed++
     }
   }
@@ -257,14 +412,45 @@ function main() {
   const newIds = new Set(newResults.map((r) => r.id))
   const merged = [...existing.filter((r) => !newIds.has(r.id)), ...newResults]
 
-  // Prefer REAL (real human footage) over SYN (avatar synthesis) per label.
-  const labelsWithReal = new Set(merged.filter((r) => r.id.includes('_REAL')).map((r) => r.label))
-  const dropped = merged.filter((r) => r.id.includes('_SYN') && labelsWithReal.has(r.label))
-  const final = merged.filter((r) => !(r.id.includes('_SYN') && labelsWithReal.has(r.label)))
+  // Prefer a REAL entry (real human footage) over SYN (avatar synthesis) per
+  // label — but only once that label actually has a HEALTHY REAL entry. A
+  // near-static REAL recording (the same annotation issue the widening
+  // logic above targets) is worse than the SYN avatar fallback, not
+  // automatically better just for being real footage — every entry here
+  // already has `motion` (from processSequence this run, or backfilled
+  // below for entries carried over from earlier runs), so this can check
+  // quality rather than mere presence.
+  const labelsWithHealthyReal = new Set(
+    merged.filter((r) => r.id.includes('_REAL') && (r.motion ?? 0) >= MOTION_HEALTHY_THRESHOLD).map((r) => r.label),
+  )
+  const dropped = merged.filter((r) => r.id.includes('_SYN') && labelsWithHealthyReal.has(r.label))
+  const final = merged.filter((r) => !(r.id.includes('_SYN') && labelsWithHealthyReal.has(r.label)))
 
   for (const id of new Set(dropped.map((r) => r.id.replace(/-mirror$/, '')))) {
     const animPath = path.join(ANIM_DIR, `${id}.json`)
     if (fs.existsSync(animPath)) fs.rmSync(animPath)
+  }
+
+  // Backfill `motion` for any entry that doesn't have one yet, including
+  // ones merged in by earlier runs whose raw keypoint/morpheme source is
+  // long gone — every entry's own animation file is still on disk and is
+  // exactly what dtwScore reads from at runtime, so this stays consistent
+  // across chunks regardless of when each one was merged in. A word can
+  // have several independent recordings (one per signer chunk); the actual
+  // "which entry to use" choice lives at the call site (e.g. WordQuiz.tsx's
+  // animationSignId selection), which prefers whichever sibling scores
+  // highest here instead of an arbitrary first match.
+  const animCache = new Map()
+  let backfilled = 0
+  for (const ref of final) {
+    if (ref.motion != null) continue
+    const baseId = ref.id.replace(/-mirror$/, '')
+    if (!animCache.has(baseId)) {
+      const animPath = path.join(ANIM_DIR, `${baseId}.json`)
+      animCache.set(baseId, fs.existsSync(animPath) ? motionQualityFromAnim(loadJSON(animPath).frames) : 0)
+    }
+    ref.motion = animCache.get(baseId)
+    backfilled++
   }
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true })
@@ -272,6 +458,8 @@ function main() {
 
   const uniqueLabels = new Set(final.map((r) => r.label)).size
   console.log(`this run: processed=${processed} skipped=${skipped}`)
+  console.log(`window-widening: ${widenedAny} sequences found some improvement, ${widenedCrossedThreshold} actually crossed the healthy threshold`)
+  console.log(`motion backfilled for ${backfilled} entries missing it`)
   console.log(`SYN entries dropped in favor of REAL: ${dropped.length} (${new Set(dropped.map((r) => r.label)).size} labels)`)
   console.log(`total references=${final.length}, unique words=${uniqueLabels}`)
   console.log(`references written to ${OUT_PATH}`)

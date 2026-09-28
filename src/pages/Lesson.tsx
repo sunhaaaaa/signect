@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { keyframes } from 'styled-components'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -7,6 +7,7 @@ import { HandCameraPanel } from '../components/learn/HandCameraPanel'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
 import { PracticeStage } from '../components/learn/PracticeStage'
+import { MatchCelebration } from '../components/learn/MatchCelebration'
 import { useAuth } from '../hooks/useAuth'
 import { useWebcam } from '../hooks/useWebcam'
 import { useHandTracking } from '../hooks/useHandTracking'
@@ -15,7 +16,7 @@ import { useSignMatch } from '../hooks/useSignMatch'
 import { useWordMotionReference } from '../hooks/useWordMotionReference'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
-import { dtwScore } from '../lib/dtw'
+import { dtwScore, trimToMotion } from '../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
 import { buildLevelPath, type LessonItem } from '../lib/levelPath'
 import { loadProgress, markMastered, type ProgressData } from '../lib/progressStore'
@@ -55,15 +56,29 @@ const ProgressFill = styled.div<{ $pct: number }>`
   transition: width 0.35s ease;
 `
 
+// See the identical comment in Learn.tsx — plays once when the teach/check
+// phase JSX branch first mounts, not per-word (no forced remount, so the
+// live camera elements never get torn down between words).
+const popIn = keyframes`
+  0% { opacity: 0; transform: translateY(14px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+`
+
 const WordPrompt = styled.h2`
   text-align: center;
   font-size: ${({ theme }) => theme.fontSize.heading};
   margin: 0 0 ${({ theme }) => theme.space.sm};
   color: ${({ theme }) => theme.colors.primaryDark};
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+`
+
+const StagePop = styled.div`
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.1s both;
 `
 
 const ActionArea = styled.div`
   padding-top: ${({ theme }) => theme.space.sm};
+  animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.16s both;
 `
 
 const PanelLabel = styled.div`
@@ -238,8 +253,16 @@ export default function Lesson() {
   )
   const isWordItem = currentItem?.category === 'word'
   const hasReference = targets.length > 0
+  // Prefer whichever sibling entry actually has real motion — see the
+  // identical comment in Learn.tsx / build-word-references.mjs's `motion`.
+  const nonMirrorWordTargets = targets.filter((t) => !t.id.endsWith('-mirror'))
   const animationSignId =
-    isWordItem && hasReference ? (targets.find((t) => !t.id.endsWith('-mirror'))?.id ?? targets[0].id) : undefined
+    isWordItem && hasReference
+      ? nonMirrorWordTargets.reduce(
+          (best, t) => ((t.motion ?? 0) > (best.motion ?? 0) ? t : best),
+          nonMirrorWordTargets[0] ?? targets[0],
+        )?.id
+      : undefined
   const referenceSequence = useWordMotionReference(animationSignId)
 
   const { score: staticScore, isMatch: staticIsMatch, hasHand } = useSignMatch(landmarks, isWordItem ? [] : targets)
@@ -277,7 +300,9 @@ export default function Lesson() {
       } else if (!referenceSequence || referenceSequence.length < 5) {
         setWordAttemptError('이 단어는 채점용 동작 데이터가 부족해요.')
       } else {
-        const s = dtwScore(motion.sequence, referenceSequence)
+        // See dtw.ts's trimToMotion — cuts the button-press-reaction-time
+        // dead frames off both ends before scoring.
+        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
         const matched = s >= DEFAULT_MATCH_THRESHOLD
         setWordAttempt({ score: s, isMatch: matched })
         setWordAttemptError(null)
@@ -398,23 +423,27 @@ export default function Lesson() {
           ? 'correct'
           : 'incorrect'
 
-  const statusText = isModelLoading
-    ? '모델 로딩 중...'
-    : modelError
-      ? modelError
-      : !hasReference
-        ? '레퍼런스 없음'
-        : isWordItem
-          ? motion.isRecording
-            ? `녹화 중... (${motion.sequence.length}프레임)`
-            : wordAttempt
-              ? `일치도 ${wordAttempt.score}%`
-              : wordAttemptError
-                ? wordAttemptError
-                : '녹화 버튼을 눌러 시작'
-          : !hasHand
-            ? '손을 카메라에 보여주세요'
-            : `일치도 ${staticScore}%`
+  const showMatchCelebration = isWordItem && !!wordAttempt?.isMatch
+
+  const statusText = showMatchCelebration
+    ? undefined
+    : isModelLoading
+      ? '모델 로딩 중...'
+      : modelError
+        ? modelError
+        : !hasReference
+          ? '레퍼런스 없음'
+          : isWordItem
+            ? motion.isRecording
+              ? `녹화 중... (${motion.sequence.length}프레임)`
+              : wordAttempt
+                ? `일치도 ${wordAttempt.score}%`
+                : wordAttemptError
+                  ? wordAttemptError
+                  : '녹화 버튼을 눌러 시작'
+            : !hasHand
+              ? '손을 카메라에 보여주세요'
+              : `일치도 ${staticScore}%`
 
   const stepIndex = phase === 'teach' ? teachStep : checkStep
   const stepTotal = phase === 'teach' ? teachItems.length : checkQueue.length
@@ -437,6 +466,7 @@ export default function Lesson() {
             {currentItem.isReview && <span style={{ fontSize: 13, color: '#6B7290' }}> (복습)</span>}
           </WordPrompt>
 
+          <StagePop>
           <PracticeStage
             cameraLabel="내 카메라"
             guideLabel="가이드"
@@ -449,6 +479,7 @@ export default function Lesson() {
                 onStart={start}
                 statusText={statusText}
                 borderStatus={status}
+                overlay={showMatchCelebration && wordAttempt ? <MatchCelebration score={wordAttempt.score} /> : undefined}
               />
             }
             guide={
@@ -463,6 +494,7 @@ export default function Lesson() {
               )
             }
           />
+          </StagePop>
 
           <ActionArea>
             <HintText>가이드를 보고 따라 해보세요. 맞든 틀리든 "다음"을 누르면 넘어갑니다.</HintText>

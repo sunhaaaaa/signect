@@ -144,7 +144,18 @@ export function SignAnimationPlayer({ signId, label }: { signId: string; label: 
         setStatus('empty')
         return
       }
-      transformRef.current = computeTransform(result.frames)
+      // computeTransform returns null when every point across every frame is
+      // invalid (all-negative pose/hand coords) — a real AIHub data-quality
+      // gap, not just an empty-array case. Without this check, status still
+      // became 'ready': the canvas showed and the pause button worked, but
+      // the draw loop never started (no transform to draw with), so the
+      // learner saw a blank black box with no explanation.
+      const transform = computeTransform(result.frames)
+      if (!transform) {
+        setStatus('empty')
+        return
+      }
+      transformRef.current = transform
       setData(result)
       setStatus('ready')
     })

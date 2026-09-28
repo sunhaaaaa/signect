@@ -105,7 +105,17 @@ export function Header() {
           <BrandLogo iconSize={30} fontSize={18} handColor={equippedColor} hideWordmarkOnMobile />
         </LogoLink>
       ) : (
-        <BackNavButton aria-label="뒤로가기" onClick={() => navigate(-1)}>
+        <BackNavButton
+          aria-label="뒤로가기"
+          onClick={() =>
+            // location.key is 'default' only for the entry the router mounted
+            // with — a fresh load/reload or a direct link, where there's no
+            // in-app history to go back to. navigate(-1) there would leave
+            // the site entirely (or land on a dead entry) instead of doing
+            // what a "back" button visually promises.
+            location.key === 'default' ? navigate('/') : navigate(-1)
+          }
+        >
           ←
         </BackNavButton>
       )}
