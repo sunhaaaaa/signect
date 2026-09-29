@@ -125,7 +125,7 @@ export function PixelMascot({
         <circle cx={5.5} cy={10.4} r={0.85} fill={outlineColor} />
         <circle cx={9.3} cy={10.4} r={0.85} fill={outlineColor} />
         <path
-          d="M 6.1 13 Q 8 14.7 9.9 13"
+          d="M 5.5 13 Q 7.4 14.7 9.3 13"
           fill="none"
           stroke={outlineColor}
           strokeWidth={0.9}
@@ -145,7 +145,7 @@ export function PixelMascot({
           <circle cx={5.5} cy={10.4} r={0.9} fill={outlineColor} />
           <circle cx={9.3} cy={10.4} r={0.9} fill={outlineColor} />
           <path
-            d="M 6.1 13 Q 8 14.7 9.9 13"
+            d="M 5.5 13 Q 7.4 14.7 9.3 13"
             fill="none"
             stroke={outlineColor}
             strokeWidth={0.95}

@@ -154,17 +154,27 @@ const HeadlineAccent = styled.span`
   color: ${({ theme }) => theme.colors.primary};
 `
 
+// Was desktop-only (mobile relied on the headline itself for the tagline).
+// Now that the headline is just the brand name, this carries the tagline +
+// description everywhere, so it needs to actually render on every width.
+const Tagline = styled.p`
+  margin: 14px 0 0;
+  font-size: ${({ theme }) => theme.fontSize.title};
+  font-weight: 800;
+  color: ${({ theme }) => theme.colors.text};
+`
+
 const Subcopy = styled.p`
-  display: none;
+  margin: 8px 0 0;
+  max-width: 440px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  font-weight: 500;
+  line-height: 1.6;
+  color: ${({ theme }) => theme.colors.textMuted};
 
   @media (min-width: ${DESKTOP_BP}) {
-    display: block;
-    margin: 18px 0 0;
-    max-width: 440px;
+    margin-top: 10px;
     font-size: ${({ theme }) => theme.fontSize.bodyLg};
-    font-weight: 500;
-    line-height: 1.6;
-    color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
@@ -564,10 +574,9 @@ export default function Home() {
 
         <HeroText>
           <Headline>
-            쉽고 재미있게
-            <br />
-            <HeadlineAccent>배우는 수어</HeadlineAccent>
+            <HeadlineAccent>Sign</HeadlineAccent>ect
           </Headline>
+          <Tagline>쉽고 재미있게 배우는 수어</Tagline>
           <Subcopy>웹캠으로 손동작을 실시간으로 검증하는 수어 학습. 설치 없이 링크 하나로 바로 시작하세요.</Subcopy>
 
           <SearchForm onSubmit={handleSearchSubmit}>
