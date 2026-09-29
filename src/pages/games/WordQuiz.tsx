@@ -1,19 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { GameShell } from './GameShell'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
-import { HandCameraPanel } from '../../components/learn/HandCameraPanel'
 import { SignAnimationPlayer } from '../../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../../components/learn/StaticHandGuide'
-import { useWebcam } from '../../hooks/useWebcam'
-import { useHandTracking } from '../../hooks/useHandTracking'
 import { useSignReferences } from '../../hooks/useSignReferences'
-import { useWordMotionReference } from '../../hooks/useWordMotionReference'
-import { useMotionRecorder } from '../../hooks/useMotionRecorder'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
-import { dtwScore, trimToMotion } from '../../lib/dtw'
-import { DEFAULT_MATCH_THRESHOLD } from '../../lib/signMatcher'
 import { loadProgress, recordQuizResult } from '../../lib/progressStore'
 
 const ROUNDS = 5
@@ -22,6 +15,15 @@ function pickSessionWords(preferred: string[], fallback: string[]): string[] {
   const pool = preferred.length > 0 ? preferred : fallback
   const shuffled = [...pool].sort(() => Math.random() - 0.5)
   return shuffled.slice(0, Math.min(ROUNDS, shuffled.length))
+}
+
+function shuffled<T>(arr: T[]): T[] {
+  const out = [...arr]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
 }
 
 const RoundBadge = styled.span`
@@ -38,18 +40,6 @@ const SourceNote = styled.p`
   color: ${({ theme }) => theme.colors.textMuted};
   text-align: center;
   margin: 0 0 ${({ theme }) => theme.space.md};
-`
-
-const WordPrompt = styled.h3`
-  text-align: center;
-  font-size: ${({ theme }) => theme.fontSize.heading};
-  margin: 0 0 ${({ theme }) => theme.space.md};
-  color: ${({ theme }) => theme.colors.primaryDark};
-`
-
-const RecognitionRow = styled.div`
-  display: flex;
-  gap: ${({ theme }) => theme.space.sm};
 `
 
 const ResultCard = styled.div`
@@ -76,6 +66,47 @@ const ResultDot = styled.span<{ $solved: boolean }>`
   height: 20px;
   border-radius: 50%;
   background: ${({ theme, $solved }) => ($solved ? theme.colors.success : theme.colors.border)};
+`
+
+const QuizQuestion = styled.p`
+  text-align: center;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.text};
+  margin: 0 0 ${({ theme }) => theme.space.md};
+`
+
+const ChoiceGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: ${({ theme }) => theme.space.sm};
+  margin-bottom: ${({ theme }) => theme.space.md};
+
+  @media (max-width: 480px) {
+    grid-template-columns: 1fr;
+  }
+`
+
+const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
+  padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.sm};
+  font-family: ${({ theme }) => theme.fonts.body};
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme, $state }) =>
+    $state === 'correct' ? theme.colors.success : $state === 'wrong' ? theme.colors.error : theme.colors.surface};
+  color: ${({ theme, $state }) => ($state === 'idle' ? theme.colors.text : '#fff')};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
 `
 
 export default function WordQuiz() {
@@ -126,52 +157,31 @@ export default function WordQuiz() {
         nonMirrorTargets[0] ?? targets[0],
       )?.id
     : undefined
-  const referenceSequence = useWordMotionReference(animationSignId)
 
-  const { videoRef, isActive, error, start } = useWebcam()
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const { landmarks, isModelLoading, modelError } = useHandTracking(videoRef, canvasRef, isActive)
-  const motion = useMotionRecorder(landmarks)
-  const [attempt, setAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
-  // Distinct from `attempt` — a too-short/no-hand recording isn't a real
-  // scored attempt (recordQuizResult must not run for it, or a technical
-  // miss would unfairly count against the user's quiz accuracy), but
-  // silently doing nothing left the user with zero feedback on why the
-  // button just reverted. This carries that one-off explanation instead.
-  const [recordingHint, setRecordingHint] = useState<string | null>(null)
+  // 오답 선택지 — 단어 카테고리 전체 라벨 풀에서 정답을 뺀 나머지 중 무작위 3개
+  // (Lesson.tsx 확인 단계의 labelPoolByCategory/handleChoiceClick과 같은 패턴).
+  const [choices, setChoices] = useState<string[]>([])
+  const [selectedChoice, setSelectedChoice] = useState<string | null>(null)
+  const [choiceFeedback, setChoiceFeedback] = useState<'correct' | 'incorrect' | null>(null)
 
   useEffect(() => {
-    setAttempt(null)
-    setRecordingHint(null)
-    motion.reset()
+    if (!currentWord) return
+    const pool = allLabels.filter((l) => l !== currentWord)
+    const distractors = shuffled(pool).slice(0, 3)
+    setChoices(shuffled([...distractors, currentWord]))
+    setSelectedChoice(null)
+    setChoiceFeedback(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roundIndex])
+  }, [roundIndex, currentWord])
 
-  const toggleRecording = () => {
-    if (motion.isRecording) {
-      motion.stop()
-      if (motion.sequence.length >= 5 && referenceSequence && referenceSequence.length >= 5) {
-        setRecordingHint(null)
-        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
-        const matched = s >= DEFAULT_MATCH_THRESHOLD
-        setAttempt({ score: s, isMatch: matched })
-        // Score display always updates so a replay still shows an honest
-        // result, but a round already marked solved must not keep awarding
-        // points or padding quiz-accuracy stats on every re-recording — the
-        // record button below is disabled once solved, this is the backstop.
-        if (!roundSolved[roundIndex]) {
-          recordQuizResult(matched)
-          if (matched) {
-            setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
-          }
-        }
-      } else {
-        setRecordingHint('손이 잘 안 보였어요. 카메라에 손을 크게 보여주고 다시 녹화해보세요.')
-      }
-    } else {
-      setAttempt(null)
-      setRecordingHint(null)
-      motion.start()
+  const handleChoiceClick = (choice: string) => {
+    if (!currentWord || choiceFeedback === 'correct' || roundSolved[roundIndex]) return
+    setSelectedChoice(choice)
+    const matched = choice === currentWord
+    setChoiceFeedback(matched ? 'correct' : 'incorrect')
+    recordQuizResult(matched)
+    if (matched) {
+      setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
     }
   }
 
@@ -183,27 +193,15 @@ export default function WordQuiz() {
     }
   }
 
-  const status = attempt ? (attempt.isMatch ? 'correct' : 'incorrect') : 'idle'
   const solvedCount = roundSolved.filter(Boolean).length
   const isLastRound = roundIndex + 1 >= sessionWords.length
-
-  const statusText = isModelLoading
-    ? '모델 로딩 중...'
-    : modelError
-      ? modelError
-      : !hasReference
-        ? '레퍼런스 없음'
-        : motion.isRecording
-          ? `녹화 중... (${motion.sequence.length}프레임)`
-          : attempt
-            ? `일치도 ${attempt.score}%`
-            : (recordingHint ?? '녹화 버튼을 눌러 시작')
 
   if (isLoading) {
     return (
       <GameShell
         title="맞춤형 단어 퀴즈"
         board={<p style={{ textAlign: 'center', color: '#6B7290', fontSize: 13 }}>단어 데이터를 불러오는 중...</p>}
+        camera={<></>}
       />
     )
   }
@@ -213,6 +211,7 @@ export default function WordQuiz() {
       <GameShell
         title="맞춤형 단어 퀴즈"
         board={<p style={{ textAlign: 'center', color: '#6B7290', fontSize: 13 }}>사용할 수 있는 단어가 없습니다.</p>}
+        camera={<></>}
       />
     )
   }
@@ -221,6 +220,7 @@ export default function WordQuiz() {
     return (
       <GameShell
         title="맞춤형 단어 퀴즈"
+        camera={<></>}
         board={
           <ResultCard>
             <ResultScore>
@@ -253,11 +253,10 @@ export default function WordQuiz() {
       board={
         <div>
           <SourceNote>{usedWordList ? '📖 내 단어장에서 출제' : '🎲 전체 단어 중 무작위 출제'}</SourceNote>
-          <WordPrompt>"{currentWord}"</WordPrompt>
           {animationSignId ? (
-            <SignAnimationPlayer signId={animationSignId} label={currentWord ?? ''} />
+            <SignAnimationPlayer signId={animationSignId} label="?" />
           ) : hasReference && targets[0] ? (
-            <StaticHandGuide vector={targets[0].vector} label={currentWord ?? ''} />
+            <StaticHandGuide vector={targets[0].vector} label="?" />
           ) : (
             <Card>
               <p style={{ color: '#6B7290', fontSize: 13 }}>이 단어의 레퍼런스가 없습니다.</p>
@@ -266,41 +265,42 @@ export default function WordQuiz() {
         </div>
       }
       camera={
-        <HandCameraPanel
-          videoRef={videoRef}
-          canvasRef={canvasRef}
-          isActive={isActive}
-          error={error}
-          onStart={start}
-          statusText={statusText}
-          borderStatus={status}
-        />
-      }
-    >
-      <div style={{ marginTop: 16 }}>
         <Card>
-          <strong>이 단어를 수어로 표현해보세요</strong>
-          <p style={{ color: '#6B7290', fontSize: 13, margin: '8px 0 12px' }}>
-            가이드 동작을 먼저 확인한 뒤, 카메라를 켜고 &ldquo;동작 녹화 시작&rdquo;을 눌러 따라 해보세요.
-          </p>
-          <RecognitionRow style={{ marginBottom: 8 }}>
-            <Button onClick={start} disabled={isActive} style={{ flex: 1 }}>
-              {isActive ? '카메라 켜짐' : '카메라 시작'}
-            </Button>
-            <Button
-              $variant={motion.isRecording ? 'accent' : 'secondary'}
-              onClick={toggleRecording}
-              disabled={!isActive || !hasReference || roundSolved[roundIndex]}
-              style={{ flex: 1 }}
-            >
-              {motion.isRecording ? `녹화 중지 & 채점 (${motion.sequence.length})` : '동작 녹화 시작'}
-            </Button>
-          </RecognitionRow>
-          <Button style={{ width: '100%' }} disabled={!attempt} onClick={goNext}>
+          <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
+          <ChoiceGrid>
+            {choices.map((choice) => {
+              const isCorrectAnswer = choice === currentWord
+              const isSelected = choice === selectedChoice
+              const state: 'idle' | 'correct' | 'wrong' =
+                choiceFeedback && isCorrectAnswer ? 'correct' : choiceFeedback === 'incorrect' && isSelected ? 'wrong' : 'idle'
+              return (
+                <ChoiceButton
+                  key={choice}
+                  type="button"
+                  $state={state}
+                  disabled={choiceFeedback === 'correct'}
+                  onClick={() => handleChoiceClick(choice)}
+                >
+                  {choice}
+                </ChoiceButton>
+              )
+            })}
+          </ChoiceGrid>
+          {choiceFeedback === 'incorrect' && (
+            <p style={{ color: '#6B7290', fontSize: 13, textAlign: 'center', margin: '0 0 12px' }}>
+              아쉬워요! 다시 골라보세요.
+            </p>
+          )}
+          {choiceFeedback === 'correct' && (
+            <p style={{ color: '#6B7290', fontSize: 13, textAlign: 'center', margin: '0 0 12px' }}>
+              정답이에요! &ldquo;{currentWord}&rdquo;
+            </p>
+          )}
+          <Button style={{ width: '100%' }} disabled={!choiceFeedback} onClick={goNext}>
             {isLastRound ? '결과 보기 →' : '다음 문제 →'}
           </Button>
         </Card>
-      </div>
-    </GameShell>
+      }
+    />
   )
 }

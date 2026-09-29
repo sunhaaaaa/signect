@@ -16,6 +16,7 @@ import { useSignMatch } from '../hooks/useSignMatch'
 import { useWordMotionReference } from '../hooks/useWordMotionReference'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
+import { useStageHeight } from '../hooks/useStageHeight'
 import { dtwScore, trimToMotion } from '../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
 import { buildLevelPath, type LessonItem } from '../lib/levelPath'
@@ -70,14 +71,35 @@ const WordPrompt = styled.h2`
   margin: 0 0 ${({ theme }) => theme.space.sm};
   color: ${({ theme }) => theme.colors.primaryDark};
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+  flex-shrink: 0;
 `
 
+// Flexible child of PracticeScreenWrap — see the identical Learn.tsx setup.
 const StagePop = styled.div`
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.1s both;
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow: hidden;
+
+  @media (max-width: 720px) {
+    flex: none;
+    overflow: visible;
+  }
+`
+
+const PracticeScreenWrap = styled.div<{ $height: string }>`
+  display: flex;
+  flex-direction: column;
+  height: ${({ $height }) => $height};
+
+  @media (max-width: 720px) {
+    height: auto;
+  }
 `
 
 const ActionArea = styled.div`
   padding-top: ${({ theme }) => theme.space.sm};
+  flex-shrink: 0;
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.16s both;
 `
 
@@ -123,6 +145,41 @@ const ChoiceGrid = styled.div`
   }
 `
 
+// Check-phase layout: guide clip on the left (height-bound, same idea as
+// PracticeStage — see useStageHeight), the 4-choice quiz on the right,
+// vertically centered since it doesn't need to fill the column.
+const CheckStageWrap = styled.div<{ $maxHeight: string }>`
+  display: flex;
+  gap: ${({ theme }) => theme.space.lg};
+  align-items: stretch;
+  height: ${({ $maxHeight }) => $maxHeight};
+  min-height: 260px;
+
+  @media (max-width: 720px) {
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+  }
+`
+
+const CheckGuideCol = styled.div`
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+
+  @media (max-width: 720px) {
+    max-height: 40vh;
+  }
+`
+
+const CheckQuizCol = styled.div`
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+`
+
 const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'reveal' }>`
   padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.sm};
   font-family: ${({ theme }) => theme.fonts.body};
@@ -164,6 +221,8 @@ function shuffled<T>(arr: T[]): T[] {
 
 export default function Lesson() {
   useStudyTimer()
+  const { ref: teachStageRef, height: teachStageHeight } = useStageHeight()
+  const { ref: checkStageRef, height: checkStageHeight } = useStageHeight()
   const navigate = useNavigate()
   const { nodeIndex } = useParams<{ nodeIndex: string }>()
   const targetIndex = Number(nodeIndex)
@@ -460,7 +519,7 @@ export default function Lesson() {
       </ProgressTrack>
 
       {currentItem && phase === 'teach' && (
-        <>
+        <PracticeScreenWrap ref={teachStageRef} $height={teachStageHeight}>
           <WordPrompt>
             "{currentItem.label}"
             {currentItem.isReview && <span style={{ fontSize: 13, color: '#6B7290' }}> (복습)</span>}
@@ -480,6 +539,7 @@ export default function Lesson() {
                 statusText={statusText}
                 borderStatus={status}
                 overlay={showMatchCelebration && wordAttempt ? <MatchCelebration score={wordAttempt.score} /> : undefined}
+                fillHeight
               />
             }
             guide={
@@ -514,52 +574,60 @@ export default function Lesson() {
               다음 →
             </Button>
           </ActionArea>
-        </>
+        </PracticeScreenWrap>
       )}
 
       {currentItem && phase === 'check' && (
         <Card>
           <PanelLabel style={{ textAlign: 'center' }}>이 동작을 보고 뜻을 맞혀보세요</PanelLabel>
-          <div style={{ marginBottom: 16 }}>
-            {animationSignId ? (
-              <SignAnimationPlayer signId={animationSignId} label="?" />
-            ) : hasReference && targets[0] ? (
-              <StaticHandGuide vector={targets[0].vector} label="?" />
-            ) : (
-              <p style={{ color: '#6B7290', fontSize: 13 }}>이 항목의 레퍼런스가 없습니다.</p>
-            )}
-          </div>
-
-          <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
-          <ChoiceGrid>
-            {choices.map((choice) => {
-              const isCorrectAnswer = choice === currentItem.label
-              const isSelected = choice === selectedChoice
-              const state: 'idle' | 'correct' | 'wrong' | 'reveal' =
-                choiceFeedback && isCorrectAnswer
-                  ? 'correct'
-                  : choiceFeedback === 'incorrect' && isSelected
-                    ? 'wrong'
-                    : 'idle'
-              return (
-                <ChoiceButton
-                  key={choice}
-                  type="button"
-                  $state={state}
-                  disabled={choiceFeedback === 'correct'}
-                  onClick={() => handleChoiceClick(choice)}
-                >
-                  {choice}
-                </ChoiceButton>
-              )
-            })}
-          </ChoiceGrid>
-          {choiceFeedback === 'incorrect' && (
-            <HintText style={{ margin: 0, textAlign: 'center' }}>아쉬워요! 다시 골라보세요.</HintText>
-          )}
-          {choiceFeedback === 'correct' && (
-            <HintText style={{ margin: 0, textAlign: 'center' }}>정답이에요! 다음으로 넘어갑니다...</HintText>
-          )}
+          <CheckStageWrap ref={checkStageRef} $maxHeight={checkStageHeight}>
+            <CheckGuideCol>
+              {animationSignId ? (
+                <SignAnimationPlayer signId={animationSignId} label="?" />
+              ) : hasReference && targets[0] ? (
+                <StaticHandGuide vector={targets[0].vector} label="?" />
+              ) : (
+                <p style={{ color: '#6B7290', fontSize: 13 }}>이 항목의 레퍼런스가 없습니다.</p>
+              )}
+            </CheckGuideCol>
+            <CheckQuizCol>
+              <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
+              <ChoiceGrid>
+                {choices.map((choice) => {
+                  const isCorrectAnswer = choice === currentItem.label
+                  const isSelected = choice === selectedChoice
+                  // Only reveal the correct answer once the learner actually
+                  // gets it right — showing it green the instant they pick
+                  // wrong (the old `choiceFeedback && isCorrectAnswer`, true
+                  // for BOTH 'correct' and 'incorrect') defeated "다시
+                  // 골라보세요" by handing them the answer on the first miss.
+                  const state: 'idle' | 'correct' | 'wrong' | 'reveal' =
+                    choiceFeedback === 'correct' && isCorrectAnswer
+                      ? 'correct'
+                      : choiceFeedback === 'incorrect' && isSelected
+                        ? 'wrong'
+                        : 'idle'
+                  return (
+                    <ChoiceButton
+                      key={choice}
+                      type="button"
+                      $state={state}
+                      disabled={choiceFeedback === 'correct'}
+                      onClick={() => handleChoiceClick(choice)}
+                    >
+                      {choice}
+                    </ChoiceButton>
+                  )
+                })}
+              </ChoiceGrid>
+              {choiceFeedback === 'incorrect' && (
+                <HintText style={{ margin: 0, textAlign: 'center' }}>아쉬워요! 다시 골라보세요.</HintText>
+              )}
+              {choiceFeedback === 'correct' && (
+                <HintText style={{ margin: 0, textAlign: 'center' }}>정답이에요! 다음으로 넘어갑니다...</HintText>
+              )}
+            </CheckQuizCol>
+          </CheckStageWrap>
         </Card>
       )}
     </>

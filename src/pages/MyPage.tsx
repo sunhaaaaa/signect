@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { useNavigate } from 'react-router-dom'
-import { Card, AccentCard } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
 import { PixelMascot } from '../components/brand/PixelMascot'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
-import { computeDailyQuests, computeWeeklyQuests, suggestReviewWords } from '../lib/quests'
 import { writeWeeklyScore, fetchWeeklyLeaderboard, type LeaderboardEntry } from '../lib/leaderboard'
 import {
   MASCOT_SLOTS,
@@ -31,10 +29,10 @@ import {
 } from '../lib/progressStore'
 
 // Signect's primary users are laptop/desktop, not phones — this page's
-// structure genuinely recomposes at this width (identity+streak+stats fold
-// into one hero row, CTA/quest sit side by side) rather than just stretching
-// the mobile column wider. Kept as one literal shared by every breakpoint
-// below so the whole page switches modes at the same point.
+// structure genuinely recomposes at this width (identity/streak fold into
+// one hero row, word list picks up a second column) rather than just
+// stretching the mobile column wider. Kept as one literal shared by every
+// breakpoint below so the whole page switches modes at the same point.
 const DESKTOP = '900px'
 
 const Section = styled.div`
@@ -70,23 +68,6 @@ const HeroDivider = styled.div`
     width: 1px;
     align-self: stretch;
     background: ${({ theme }) => theme.colors.border};
-  }
-`
-
-const DesktopStats = styled.div`
-  display: none;
-
-  @media (min-width: ${DESKTOP}) {
-    display: flex;
-    flex-shrink: 0;
-    gap: ${({ theme }) => theme.space.lg};
-    text-align: center;
-  }
-`
-
-const MobileStatsSection = styled(Section)`
-  @media (min-width: ${DESKTOP}) {
-    display: none;
   }
 `
 
@@ -208,17 +189,6 @@ const Grid = styled.div`
   }
 `
 
-const CtaQuestGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: ${({ theme }) => theme.space.lg};
-
-  @media (min-width: ${DESKTOP}) {
-    grid-template-columns: 1fr 1.3fr;
-    align-items: start;
-  }
-`
-
 const WordListGrid = styled.div`
   @media (min-width: ${DESKTOP}) {
     display: grid;
@@ -273,15 +243,27 @@ const MiniLabel = styled.div`
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
-const WordRow = styled.div`
+const WordRow = styled.button`
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  width: 100%;
   padding: ${({ theme }) => theme.space.sm} 0;
+  border: none;
   border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+  background: none;
+  font-family: ${({ theme }) => theme.fonts.body};
   font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.text};
+  text-align: left;
+  cursor: pointer;
 
   &:last-child {
     border-bottom: none;
+  }
+
+  &:active {
+    opacity: 0.6;
   }
 `
 
@@ -298,78 +280,6 @@ const EmptyNote = styled.p`
 const WordCount = styled.span`
   font-size: ${({ theme }) => theme.fontSize.caption};
   color: ${({ theme }) => theme.colors.textMuted};
-`
-
-const QuestGroupLabel = styled.div`
-  font-size: ${({ theme }) => theme.fontSize.label};
-  font-weight: 700;
-  color: ${({ theme }) => theme.colors.textMuted};
-  margin: ${({ theme }) => theme.space.md} 0 ${({ theme }) => theme.space.xs};
-
-  &:first-child {
-    margin-top: 0;
-  }
-`
-
-const QuestRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: ${({ theme }) => theme.space.sm};
-  padding: 7px 0;
-`
-
-const QuestCheck = styled.span<{ $done: boolean }>`
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: ${({ theme, $done }) => ($done ? theme.colors.success : theme.colors.bg)};
-  transition: background 0.2s ease;
-`
-
-const QuestLabel = styled.span<{ $done: boolean }>`
-  font-size: ${({ theme }) => theme.fontSize.body};
-  color: ${({ theme, $done }) => ($done ? theme.colors.textMuted : theme.colors.text)};
-  text-decoration: ${({ $done }) => ($done ? 'line-through' : 'none')};
-`
-
-const ReviewChipRow = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: ${({ theme }) => theme.space.xs};
-`
-
-const ReviewChip = styled.button`
-  padding: 6px 12px;
-  border: none;
-  border-radius: ${({ theme }) => theme.radius.pill};
-  background: ${({ theme }) => theme.colors.bg};
-  color: ${({ theme }) => theme.colors.text};
-  font-size: ${({ theme }) => theme.fontSize.label};
-  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  &:active {
-    transform: scale(0.94);
-  }
-`
-
-const CtaLabel = styled.div`
-  font-size: ${({ theme }) => theme.fontSize.caption};
-  font-weight: 700;
-  color: ${({ theme }) => theme.colors.primaryDark};
-  opacity: 0.8;
-`
-
-const CtaHeadline = styled.div`
-  font-family: ${({ theme }) => theme.fonts.heading};
-  font-weight: 800;
-  font-size: ${({ theme }) => theme.fontSize.title};
-  color: ${({ theme }) => theme.colors.primaryDark};
-  margin: 2px 0 ${({ theme }) => theme.space.xs};
 `
 
 const PointsRow = styled.div`
@@ -618,9 +528,6 @@ export default function MyPage() {
   const weeklyAvg = progress ? weeklyAverageMinutes(progress) : 0
   const accuracy = progress ? quizAccuracy(progress) : 0
   const wordList = progress?.wordList ?? []
-  const dailyQuests = useMemo(() => (progress ? computeDailyQuests(progress) : []), [progress])
-  const weeklyQuests = useMemo(() => (progress ? computeWeeklyQuests(progress) : []), [progress])
-  const reviewWords = useMemo(() => (progress ? suggestReviewWords(progress) : []), [progress])
 
   const quickStats = [
     { value: `${wordsMastered}개`, label: '학습한 단어' },
@@ -659,86 +566,12 @@ export default function MyPage() {
             <StreakHint>{streak > 0 ? '오늘까지 꾸준히 이어가고 있어요' : '오늘부터 시작해보세요'}</StreakHint>
           </StreakMeta>
         </StreakBlock>
-
-        <DesktopStats>
-          {quickStats.map((s) => (
-            <div key={s.label}>
-              <MiniValue>{s.value}</MiniValue>
-              <MiniLabel>{s.label}</MiniLabel>
-            </div>
-          ))}
-        </DesktopStats>
       </HeroCard>
 
       <Section>
-        <CtaQuestGrid>
-          {levelPath && (
-            <AccentCard $accent="primary">
-              <CtaLabel>다음 학습</CtaLabel>
-              <CtaHeadline>
-                {levelPath.currentIndex < levelPath.nodes.length
-                  ? `레슨 ${levelPath.currentIndex + 1}번`
-                  : '모든 레슨을 완료했어요!'}
-              </CtaHeadline>
-              <MutedNote style={{ marginBottom: 16 }}>
-                총 {levelPath.nodes.length}개 레슨 중 {levelPath.level}개 완료
-              </MutedNote>
-              <Button style={{ width: '100%' }} onClick={() => navigate('/path')}>
-                이어서 학습하기 →
-              </Button>
-            </AccentCard>
-          )}
-
-          <Card>
-            <SectionTitle>퀘스트</SectionTitle>
-
-            <QuestGroupLabel>오늘의 퀘스트</QuestGroupLabel>
-            {dailyQuests.map((q) => (
-              <QuestRow key={q.id}>
-                <QuestCheck $done={q.done}>
-                  {q.done && (
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 12l5 5L20 6" />
-                    </svg>
-                  )}
-                </QuestCheck>
-                <QuestLabel $done={q.done}>{q.label}</QuestLabel>
-              </QuestRow>
-            ))}
-
-            <QuestGroupLabel>이번 주 목표</QuestGroupLabel>
-            {weeklyQuests.map((q) => (
-              <QuestRow key={q.id}>
-                <QuestCheck $done={q.done}>
-                  {q.done && (
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 12l5 5L20 6" />
-                    </svg>
-                  )}
-                </QuestCheck>
-                <QuestLabel $done={q.done}>{q.label}</QuestLabel>
-              </QuestRow>
-            ))}
-
-            {reviewWords.length > 0 && (
-              <>
-                <QuestGroupLabel>복습 추천</QuestGroupLabel>
-                <ReviewChipRow>
-                  {reviewWords.map((w) => (
-                    <ReviewChip key={w} type="button" onClick={() => navigate(`/dictionary?q=${encodeURIComponent(w)}`)}>
-                      {w}
-                    </ReviewChip>
-                  ))}
-                </ReviewChipRow>
-              </>
-            )}
-          </Card>
-        </CtaQuestGrid>
-      </Section>
-
-      <MobileStatsSection>
         <Card>
-          <MiniStats>
+          <SectionTitle>학습 통계</SectionTitle>
+          <MiniStats style={{ marginTop: 14 }}>
             {quickStats.map((s) => (
               <MiniStatItem key={s.label}>
                 <MiniValue>{s.value}</MiniValue>
@@ -747,7 +580,7 @@ export default function MyPage() {
             ))}
           </MiniStats>
         </Card>
-      </MobileStatsSection>
+      </Section>
 
       <Section>
         <Grid>
@@ -763,7 +596,12 @@ export default function MyPage() {
                 {wordList
                   .slice(0, 8)
                   .map((w) => (
-                    <WordRow key={w.label}>
+                    <WordRow
+                      key={w.label}
+                      type="button"
+                      onClick={() => navigate(`/dictionary?q=${encodeURIComponent(w.label)}`)}
+                      title={`"${w.label}" 수어 사전에서 보기`}
+                    >
                       <span>{w.label}</span>
                       <WordRowDate>{formatRelativeDate(w.addedAt)}</WordRowDate>
                     </WordRow>

@@ -138,7 +138,7 @@ export function PixelMascot({
   }
 
   return (
-    <svg width={size} height={(size * 18) / 16} viewBox="0 0 16 18" role="img" aria-label="시니">
+    <svg width={size} height={(size * 18) / 16} viewBox="-1 0 17 18" role="img" aria-label="시니">
       <RoundRects rects={HAND_PIXELS} fill={handColor} />
       {!simple && (
         <>

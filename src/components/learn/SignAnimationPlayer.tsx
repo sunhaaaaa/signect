@@ -75,7 +75,8 @@ function drawGroup(
 
 const Box = styled.div`
   position: relative;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #0d1020;
   overflow: hidden;
@@ -84,11 +85,15 @@ const Box = styled.div`
   justify-content: center;
 `
 
+// height-driven auto width (not a full absolute stretch) so the canvas's
+// fixed 480x360 drawing keeps its own proportions and just gets centered/
+// cropped by Box's overflow:hidden — Box's own aspect ratio now comes from
+// whatever height PracticeStage gives it, not a fixed 4:3, so a stretch-fill
+// canvas would otherwise distort the skeleton.
 const Canvas = styled.canvas`
-  position: absolute;
-  inset: 0;
-  width: 100%;
+  width: auto;
   height: 100%;
+  max-width: 100%;
   transform: scaleX(-1);
 `
 

@@ -134,6 +134,43 @@ const Placeholder = styled.p`
   padding: ${({ theme }) => theme.space.lg} 0;
 `
 
+// "차라락" split: browsing content narrows into a left column and the sign
+// preview slides in from the right, driven by animating grid-template-columns
+// itself (not a transform overlay) so the search bar/chips/results actually
+// reflow narrower as they slide — a snappy spring easing, not a linear fade.
+// Falls back to plain stacking below a width where two columns would cramp.
+const SplitLayout = styled.div<{ $split: boolean }>`
+  display: grid;
+  grid-template-columns: ${({ $split }) => ($split ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr) 0fr')};
+  gap: ${({ $split, theme }) => ($split ? theme.space.xl : '0px')};
+  align-items: start;
+  transition: grid-template-columns 0.45s cubic-bezier(0.22, 1, 0.36, 1), gap 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (max-width: 860px) {
+    display: block;
+  }
+`
+
+const BrowsePane = styled.div`
+  min-width: 0;
+`
+
+const PreviewPane = styled.div<{ $split: boolean }>`
+  min-width: 0;
+  overflow: hidden;
+  opacity: ${({ $split }) => ($split ? 1 : 0)};
+  transform: translateX(${({ $split }) => ($split ? '0' : '28px')});
+  transition:
+    opacity 0.35s ease ${({ $split }) => ($split ? '0.12s' : '0s')},
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1) ${({ $split }) => ($split ? '0.12s' : '0s')};
+
+  @media (max-width: 860px) {
+    opacity: 1;
+    transform: none;
+    margin-top: ${({ theme }) => theme.space.lg};
+  }
+`
+
 export default function Dictionary() {
   const { references, isLoading } = useSignReferences()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -169,11 +206,11 @@ export default function Dictionary() {
   }, [wordRefs])
 
   const topics = useMemo(() => {
+    // Count is still the sort key (busiest topics first) even though the
+    // chip itself no longer displays the number.
     const counts = new Map<string, number>()
     for (const t of labelTopic.values()) counts.set(t, (counts.get(t) ?? 0) + 1)
-    return Array.from(counts.entries())
-      .map(([t, count]) => ({ topic: t, count }))
-      .sort((a, b) => b.count - a.count)
+    return Array.from(counts.keys()).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
   }, [labelTopic])
 
   const allLabels = useMemo(
@@ -199,70 +236,78 @@ export default function Dictionary() {
   const selectedSignId =
     selectedTargets.find((t) => !t.id.endsWith('-mirror'))?.id ?? selectedTargets[0]?.id
 
+  const isSplit = !!(selected && selectedSignId)
+
   return (
     <>
       <Title>수어 사전</Title>
       <Subtitle>로그인 없이도 궁금한 단어를 검색해서 수어 동작을 바로 확인할 수 있어요.</Subtitle>
 
-      <SearchInput
-        type="text"
-        placeholder="단어를 입력하세요 (예: 가족, 감사)"
-        value={query}
-        onChange={(e) => handleQueryChange(e.target.value)}
-        autoFocus={!!searchParams.get('q')}
-      />
+      <SplitLayout $split={isSplit}>
+        <BrowsePane>
+          <SearchInput
+            type="text"
+            placeholder="단어를 입력하세요 (예: 가족, 감사)"
+            value={query}
+            onChange={(e) => handleQueryChange(e.target.value)}
+            autoFocus={!!searchParams.get('q')}
+          />
 
-      <ChipRow>
-        <Chip $active={topic === 'all'} onClick={() => setTopic('all')}>
-          <ChipIcon>
-            <PixelGlyph kind={topicGlyphKind('전체')} />
-          </ChipIcon>
-          전체
-        </Chip>
-        {topics.map((t) => (
-          <Chip key={t.topic} $active={topic === t.topic} onClick={() => setTopic(t.topic)}>
-            <ChipIcon>
-              <PixelGlyph kind={topicGlyphKind(t.topic)} />
-            </ChipIcon>
-            {t.topic} {t.count}
-          </Chip>
-        ))}
-      </ChipRow>
-
-      {isLoading ? (
-        <Placeholder>단어 데이터를 불러오는 중...</Placeholder>
-      ) : filtered.length === 0 ? (
-        <Placeholder>&ldquo;{query}&rdquo;에 해당하는 단어를 찾지 못했어요.</Placeholder>
-      ) : (
-        <>
-          <ResultsMeta>
-            {filtered.length}개 검색됨
-            {filtered.length > MAX_RESULTS ? ` (상위 ${MAX_RESULTS}개 표시, 검색어를 좁혀보세요)` : ''}
-          </ResultsMeta>
-          <ResultsGrid>
-            {visible.map((label) => (
-              <WordChip key={label} $active={selected === label} onClick={() => setSelected(label)}>
-                {label}
-              </WordChip>
-            ))}
-          </ResultsGrid>
-        </>
-      )}
-
-      {selected && selectedSignId && (
-        <Card>
-          <PreviewHead>
-            <PreviewWord>{selected}</PreviewWord>
-            <PreviewTopic>
+          <ChipRow>
+            <Chip $active={topic === 'all'} onClick={() => setTopic('all')}>
               <ChipIcon>
-                <PixelGlyph kind={topicGlyphKind(labelTopic.get(selected) ?? '기타')} />
+                <PixelGlyph kind={topicGlyphKind('전체')} />
               </ChipIcon>
-              {labelTopic.get(selected)}
-            </PreviewTopic>
-          </PreviewHead>
-          <SignAnimationPlayer signId={selectedSignId} label={selected} />
-        </Card>
-      )}
+              전체
+            </Chip>
+            {topics.map((t) => (
+              <Chip key={t} $active={topic === t} onClick={() => setTopic(t)}>
+                <ChipIcon>
+                  <PixelGlyph kind={topicGlyphKind(t)} />
+                </ChipIcon>
+                {t}
+              </Chip>
+            ))}
+          </ChipRow>
+
+          {isLoading ? (
+            <Placeholder>단어 데이터를 불러오는 중...</Placeholder>
+          ) : filtered.length === 0 ? (
+            <Placeholder>&ldquo;{query}&rdquo;에 해당하는 단어를 찾지 못했어요.</Placeholder>
+          ) : (
+            <>
+              <ResultsMeta>
+                {filtered.length}개 검색됨
+                {filtered.length > MAX_RESULTS ? ` (상위 ${MAX_RESULTS}개 표시, 검색어를 좁혀보세요)` : ''}
+              </ResultsMeta>
+              <ResultsGrid>
+                {visible.map((label) => (
+                  <WordChip key={label} $active={selected === label} onClick={() => setSelected(label)}>
+                    {label}
+                  </WordChip>
+                ))}
+              </ResultsGrid>
+            </>
+          )}
+        </BrowsePane>
+
+        <PreviewPane $split={isSplit}>
+          {isSplit && (
+            <Card>
+              <PreviewHead>
+                <PreviewWord>{selected}</PreviewWord>
+                <PreviewTopic>
+                  <ChipIcon>
+                    <PixelGlyph kind={topicGlyphKind(labelTopic.get(selected) ?? '기타')} />
+                  </ChipIcon>
+                  {labelTopic.get(selected)}
+                </PreviewTopic>
+              </PreviewHead>
+              <SignAnimationPlayer signId={selectedSignId} label={selected} />
+            </Card>
+          )}
+        </PreviewPane>
+      </SplitLayout>
     </>
   )
 }

@@ -69,6 +69,12 @@ const CONF_THRESHOLD = 0.3
 const WRIST_CONF_MIN = 0.2
 
 const DIGITS = ['영', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구']
+// NUMBER_CURRICULUM (src/data/curriculum.ts) uses digit strings '0'-'9' as
+// the label, not the Korean number word used to find the AIHub morpheme
+// data — output labels must match the curriculum's, or Learn.tsx's
+// `references.filter(r => r.label === currentItem.label)` finds nothing
+// despite the reference actually existing (real bug this fixes).
+const DIGIT_VALUE = { 영: '0', 일: '1', 이: '2', 삼: '3', 사: '4', 오: '5', 육: '6', 칠: '7', 팔: '8', 구: '9' }
 
 function loadJSON(p) {
   return JSON.parse(fs.readFileSync(p, 'utf8'))
@@ -201,7 +207,7 @@ for (const label of DIGITS) {
       bestChunk = chunk
     }
   }
-  results.push({ label, chunk: bestChunk, ...best })
+  results.push({ label: DIGIT_VALUE[label], sourceWord: label, chunk: bestChunk, ...best })
 }
 
 console.log(JSON.stringify(results, null, 2))

@@ -574,7 +574,7 @@ export default function Home() {
             <SearchIcon />
             <SearchInput
               type="text"
-              placeholder="궁금한 단어를 검색해보세요 (예: 가족, 감사)"
+              placeholder="궁금한 단어를 검색하세요!"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

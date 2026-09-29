@@ -14,9 +14,9 @@ const correctPulse = keyframes`
   100% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0); }
 `
 
-const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
+const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect'; $fillHeight: boolean }>`
   position: relative;
-  aspect-ratio: 4 / 3;
+  ${({ $fillHeight }) => ($fillHeight ? 'width: 100%; height: 100%;' : 'aspect-ratio: 4 / 3;')}
   background: #0d1020;
   overflow: hidden;
   display: flex;
@@ -106,6 +106,10 @@ interface HandCameraPanelProps {
   /** Full-box overlay (z-index above statusText/footer) — e.g. MatchCelebration.
    * Caller is responsible for not also passing statusText when this covers it. */
   overlay?: React.ReactNode
+  /** Default (false): self-sizes via aspect-ratio 4:3, as every existing
+   * caller (the games) relies on. Pass true only when the parent already
+   * provides a definite height to fill (e.g. PracticeStage's columns). */
+  fillHeight?: boolean
 }
 
 /** Reusable webcam + hand-landmark overlay panel, shared by Learn and the sign-input games. */
@@ -119,9 +123,10 @@ export function HandCameraPanel({
   footer,
   borderStatus = 'idle',
   overlay,
+  fillHeight = false,
 }: HandCameraPanelProps) {
   return (
-    <Box $status={isActive ? borderStatus : 'idle'}>
+    <Box $status={isActive ? borderStatus : 'idle'} $fillHeight={fillHeight}>
       {isActive && <LiveBadge>● LIVE</LiveBadge>}
       {isActive && statusText && <StatusBadge>{statusText}</StatusBadge>}
       {isActive && overlay}

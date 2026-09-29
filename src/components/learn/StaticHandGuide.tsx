@@ -7,7 +7,8 @@ const PADDING_RATIO = 0.22
 
 const Box = styled.div`
   position: relative;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #0d1020;
   overflow: hidden;

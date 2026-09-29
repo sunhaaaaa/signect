@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import styled, { css } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
@@ -190,8 +189,6 @@ export default function Path() {
   const visible = levelPath.nodes.slice(start, end)
   const remaining = levelPath.nodes.length - end
 
-  const currentNode = levelPath.nodes[levelPath.currentIndex]
-
   return (
     <>
       <StatCard>
@@ -199,9 +196,6 @@ export default function Path() {
           <LevelLabel>현재 레벨</LevelLabel>
           <LevelBig>Lv.{levelPath.level}</LevelBig>
         </LevelBlock>
-        {currentNode && (
-          <Button onClick={() => navigate(`/lesson/${currentNode.index}`)}>다음 레슨 시작</Button>
-        )}
       </StatCard>
 
       <PathTrack>

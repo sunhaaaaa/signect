@@ -10,6 +10,7 @@ import { useSignReferences } from '../hooks/useSignReferences'
 import { useWordMotionReference } from '../hooks/useWordMotionReference'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
+import { useStageHeight } from '../hooks/useStageHeight'
 import { dtwScore, trimToMotion } from '../lib/dtw'
 import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
 import { markMastered, toggleWordListEntry, isInWordList, loadProgress, masteredCount } from '../lib/progressStore'
@@ -100,15 +101,10 @@ const TopicName = styled.div`
   font-size: ${({ theme }) => theme.fontSize.body};
 `
 
-const TopicCount = styled.div`
-  font-size: ${({ theme }) => theme.fontSize.label};
-  color: ${({ theme }) => theme.colors.textMuted};
-  margin-top: 2px;
-`
-
 const BackRow = styled.button`
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: ${({ theme }) => theme.space.xs};
   font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 700;
@@ -158,6 +154,7 @@ const WordHeader = styled.div`
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  flex-shrink: 0;
   gap: ${({ theme }) => theme.space.sm};
   margin-bottom: ${({ theme }) => theme.space.sm};
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
@@ -169,16 +166,10 @@ const WordTitle = styled.h1`
   color: ${({ theme }) => theme.colors.primaryDark};
 `
 
-const WordProgressText = styled.span`
-  font-size: ${({ theme }) => theme.fontSize.body};
-  font-weight: 600;
-  color: ${({ theme }) => theme.colors.textMuted};
-  white-space: nowrap;
-`
-
 const HeaderProgressTrack = styled.div`
   width: 100%;
   height: 10px;
+  flex-shrink: 0;
   border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.bg};
   overflow: hidden;
@@ -186,8 +177,30 @@ const HeaderProgressTrack = styled.div`
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.04s both;
 `
 
+// Flexible child of PracticeScreenWrap — gets whatever height remains after
+// its fixed-height siblings (back row, title, progress bar, action buttons)
+// take their natural space, so the whole screen fits one viewport instead
+// of the stage forcing a page scroll.
 const StagePop = styled.div`
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.1s both;
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow: hidden;
+
+  @media (max-width: 720px) {
+    flex: none;
+    overflow: visible;
+  }
+`
+
+const PracticeScreenWrap = styled.div<{ $height: string }>`
+  display: flex;
+  flex-direction: column;
+  height: ${({ $height }) => $height};
+
+  @media (max-width: 720px) {
+    height: auto;
+  }
 `
 
 const HeaderProgressFill = styled.div<{ $pct: number }>`
@@ -207,7 +220,8 @@ const correctPulse = keyframes`
 
 const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   position: relative;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
   background: #0d1020;
   overflow: hidden;
   display: flex;
@@ -350,6 +364,7 @@ const IntroProgress = styled.div`
 
 const ActionArea = styled.div`
   padding-top: ${({ theme }) => theme.space.sm};
+  flex-shrink: 0;
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.16s both;
 `
 
@@ -378,6 +393,7 @@ const WordListChip = styled.button`
 
 export default function Learn() {
   useStudyTimer()
+  const { ref: stageWrapRef, height: stageHeight } = useStageHeight()
   const { videoRef, isActive, error, start } = useWebcam()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const { landmarks, handedness, isModelLoading, modelError } = useHandTracking(
@@ -780,7 +796,6 @@ export default function Learn() {
             </TopicIcon>
             <div>
               <TopicName>자음</TopicName>
-              <TopicCount>{LETTER_CURRICULUM.filter((i) => i.category === 'consonant').length}개</TopicCount>
             </div>
           </TopicCard>
           <TopicCard onClick={() => chooseLetterGroup('vowel')}>
@@ -789,7 +804,6 @@ export default function Learn() {
             </TopicIcon>
             <div>
               <TopicName>모음</TopicName>
-              <TopicCount>{LETTER_CURRICULUM.filter((i) => i.category === 'vowel').length}개</TopicCount>
             </div>
           </TopicCard>
         </TopicGrid>
@@ -836,7 +850,7 @@ export default function Learn() {
           </WordListGrid>
         </>
       ) : (
-        <>
+        <PracticeScreenWrap ref={stageWrapRef} $height={stageHeight}>
           {tab === 'word' ? (
             <BackRow onClick={backToWordList}>
               ← 단어 목록으로
@@ -854,9 +868,6 @@ export default function Learn() {
 
           <WordHeader>
             <WordTitle>"{currentItem?.label ?? '...'}"</WordTitle>
-            <WordProgressText>
-              {curriculum.length > 0 ? `${index + 1} / ${curriculum.length}` : '0 / 0'}
-            </WordProgressText>
           </WordHeader>
           <HeaderProgressTrack>
             <HeaderProgressFill $pct={curriculum.length > 0 ? ((index + 1) / curriculum.length) * 100 : 0} />
@@ -976,7 +987,7 @@ export default function Learn() {
               </Button>
             </NavRow>
           </ActionArea>
-        </>
+        </PracticeScreenWrap>
       )}
     </>
   )

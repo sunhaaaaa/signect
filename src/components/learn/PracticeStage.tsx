@@ -1,28 +1,59 @@
 import styled from 'styled-components'
 
-// Camera-as-hero composition shared by Learn's practice screen and Lesson's
-// 배우기 phase: the learner's own camera is the large primary panel (what
-// you're actively doing), the reference guide shrinks to a compact
-// secondary panel (what to imitate) instead of the two competing 50/50 for
-// attention. Replaces two copies of the same equal-split grid.
+// Guide-as-hero composition shared by Learn's practice screen and Lesson's
+// 배우기/확인 phases: the reference guide (what to imitate) is the large
+// primary panel, the learner's own camera shrinks to a compact secondary
+// panel underneath it. Both columns share the stage's own height instead of
+// each deriving its height from an aspect-ratio. Fills 100% of whatever
+// height its parent gives it — the caller is responsible for that parent
+// being height-bounded (see useStageHeight + the flex:1/min-height:0
+// wrapper both Learn.tsx and Lesson.tsx use) so the whole practice screen
+// fits one viewport without the page needing to scroll.
 const StageGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1.7fr 1fr;
+  display: flex;
   gap: ${({ theme }) => theme.space.md};
-  align-items: start;
+  align-items: stretch;
+  height: 100%;
+  min-height: 220px;
 
   @media (max-width: 720px) {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
   }
 `
 
-const CameraColumn = styled.div``
-
 const GuideColumn = styled.div`
+  flex: 1.7 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
   @media (max-width: 720px) {
-    max-width: 170px;
-    margin: 0 auto;
+    flex: none;
+    max-height: 46vh;
   }
+`
+
+const CameraColumn = styled.div`
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  @media (max-width: 720px) {
+    flex: none;
+    max-width: 200px;
+    margin: 0 auto;
+    max-height: 26vh;
+  }
+`
+
+const StageContent = styled.div`
+  flex: 1 1 auto;
+  min-height: 0;
 `
 
 const CameraLabel = styled.div`
@@ -30,6 +61,7 @@ const CameraLabel = styled.div`
   font-weight: 700;
   color: ${({ theme }) => theme.colors.textMuted};
   margin-bottom: ${({ theme }) => theme.space.sm};
+  flex-shrink: 0;
 `
 
 const GuideLabel = styled(CameraLabel)`
@@ -41,22 +73,27 @@ export function PracticeStage({
   cameraLabel,
   guide,
   guideLabel,
+  maxHeight = '52vh',
 }: {
   camera: React.ReactNode
   cameraLabel: string
   guide: React.ReactNode
   guideLabel: string
+  /** Stage height on wide screens (CSS length) — pass a value measured
+   * against the actual rendered chrome above/below it so the page doesn't
+   * scroll; falls back to a reasonable default. */
+  maxHeight?: string
 }) {
   return (
-    <StageGrid>
-      <CameraColumn>
-        <CameraLabel>{cameraLabel}</CameraLabel>
-        {camera}
-      </CameraColumn>
+    <StageGrid $maxHeight={maxHeight}>
       <GuideColumn>
         <GuideLabel>{guideLabel}</GuideLabel>
-        {guide}
+        <StageContent>{guide}</StageContent>
       </GuideColumn>
+      <CameraColumn>
+        <CameraLabel>{cameraLabel}</CameraLabel>
+        <StageContent>{camera}</StageContent>
+      </CameraColumn>
     </StageGrid>
   )
 }
