@@ -6,8 +6,8 @@ import styled from 'styled-components'
 // panel underneath it. Both columns share the stage's own height instead of
 // each deriving its height from an aspect-ratio. Fills 100% of whatever
 // height its parent gives it — the caller is responsible for that parent
-// being height-bounded (see useStageHeight + the flex:1/min-height:0
-// wrapper both Learn.tsx and Lesson.tsx use) so the whole practice screen
+// being height-bounded (see useStageHeight + the PracticeScreenWrap/StagePop
+// flex chain both Learn.tsx and Lesson.tsx use) so the whole practice screen
 // fits one viewport without the page needing to scroll.
 const StageGrid = styled.div`
   display: flex;
@@ -73,19 +73,14 @@ export function PracticeStage({
   cameraLabel,
   guide,
   guideLabel,
-  maxHeight = '52vh',
 }: {
   camera: React.ReactNode
   cameraLabel: string
   guide: React.ReactNode
   guideLabel: string
-  /** Stage height on wide screens (CSS length) — pass a value measured
-   * against the actual rendered chrome above/below it so the page doesn't
-   * scroll; falls back to a reasonable default. */
-  maxHeight?: string
 }) {
   return (
-    <StageGrid $maxHeight={maxHeight}>
+    <StageGrid>
       <GuideColumn>
         <GuideLabel>{guideLabel}</GuideLabel>
         <StageContent>{guide}</StageContent>

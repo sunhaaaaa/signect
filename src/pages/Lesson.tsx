@@ -167,7 +167,17 @@ const CheckGuideCol = styled.div`
   min-width: 0;
   min-height: 0;
 
+  // flex:1 1 0 + min-height:0 is right for the desktop row case (shrinks to
+  // fit CheckStageWrap's bounded $maxHeight), but under the mobile column
+  // layout the wrap's height is auto (content-driven) with no extra space
+  // to distribute, so flex-grow has nothing to grow into — with min-height
+  // reset to 0, this collapsed all the way to 0px instead of falling back
+  // to its aspect-ratio-driven content size (verified: computed height was
+  // literally 0px despite a 310px-wide, aspect-ratio:4/3 child inside it).
+  // flex:none here matches the identical pattern PracticeStage.tsx's
+  // GuideColumn already uses for the same mobile-column situation.
   @media (max-width: 720px) {
+    flex: none;
     max-height: 40vh;
   }
 `

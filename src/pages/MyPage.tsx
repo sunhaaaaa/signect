@@ -219,18 +219,24 @@ const ErrorNote = styled(MutedNote)`
   color: ${({ theme }) => theme.colors.error};
 `
 
+// A plain flex row with 4 equal (25%) items left zero breathing room between
+// columns at phone width — the four items' basis summed to exactly 100% of
+// the card's content box, so flex-wrap never actually triggered and the
+// labels ("학습한 단어", "총 학습 시간", ...) ended up pressed right up
+// against each other. 2 columns on narrow screens, 4 once there's room
+// (same 480px the rest of the app switches its mobile padding at).
 const MiniStats = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  gap: ${({ theme }) => theme.space.md} 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.md};
   text-align: center;
+
+  @media (min-width: 480px) {
+    grid-template-columns: repeat(4, 1fr);
+  }
 `
 
-const MiniStatItem = styled.div`
-  flex: 1 1 25%;
-  min-width: 76px;
-`
+const MiniStatItem = styled.div``
 
 const MiniValue = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};

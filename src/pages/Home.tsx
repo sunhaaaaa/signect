@@ -110,6 +110,15 @@ const MascotMark = styled.div`
   width: 110px;
   animation: ${floaty} 3.4s ease-in-out infinite;
 
+  /* PixelMascot renders its SVG at a fixed pixel size (the \`size\` prop),
+     so without this it ignores this wrapper's width entirely and overflows
+     off-center instead of shrinking to match it at the mobile breakpoint. */
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
   @media (min-width: ${DESKTOP_BP}) {
     width: 220px;
     animation-duration: 3.6s;

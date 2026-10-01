@@ -17,6 +17,10 @@ const Main = styled.main<{ $flush: boolean }>`
   margin: 0 auto;
   width: 100%;
   ${({ $flush, theme }) => ($flush ? 'padding: 0;' : `padding: ${theme.space.xl} ${theme.space.xl} 80px;`)}
+
+  @media (max-width: 480px) {
+    ${({ $flush, theme }) => ($flush ? '' : `padding: ${theme.space.lg} ${theme.space.md} 64px;`)}
+  }
 `
 
 export function Layout() {

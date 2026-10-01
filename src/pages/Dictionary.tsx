@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
@@ -177,6 +177,16 @@ export default function Dictionary() {
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
   const [topic, setTopic] = useState('all')
   const [selected, setSelected] = useState<string | null>(null)
+  const previewRef = useRef<HTMLDivElement | null>(null)
+
+  // Below the split-view breakpoint the preview renders stacked under the
+  // full (up to MAX_RESULTS) word grid — picking a word near the top of a
+  // long list leaves the preview off-screen below the fold with no visual
+  // cue it appeared at all. `block: 'nearest'` makes this a no-op on the
+  // side-by-side desktop layout, where the preview is already in view.
+  useEffect(() => {
+    if (selected) previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [selected])
 
   // Re-sync from the URL when it changes without a matching local keystroke —
   // e.g. a link elsewhere in the app (MyPage's review-word chips, a future
@@ -291,7 +301,7 @@ export default function Dictionary() {
           )}
         </BrowsePane>
 
-        <PreviewPane $split={isSplit}>
+        <PreviewPane ref={previewRef} $split={isSplit}>
           {isSplit && (
             <Card>
               <PreviewHead>
