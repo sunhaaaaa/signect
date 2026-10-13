@@ -24,7 +24,7 @@ import NotFound from './pages/NotFound'
 const rootFallback = (
   <div style={{ textAlign: 'center', padding: '64px 16px', fontFamily: 'sans-serif' }}>
     <div style={{ fontWeight: 900, fontSize: 22, marginBottom: 8 }}>문제가 발생했어요</div>
-    <p style={{ color: '#8B93A0', margin: '0 0 24px' }}>페이지를 불러오는 중 오류가 생겼어요. 새로고침해주세요.</p>
+    <p style={{ color: '#6A7280', margin: '0 0 24px' }}>페이지를 불러오는 중 오류가 생겼어요. 새로고침해주세요.</p>
     <a
       href="/"
       style={{

@@ -103,3 +103,37 @@ export function dtwScore(seqA: number[][], seqB: number[][]): number {
   const mirrored = dtwAlignedSimilarity(seqA, mirrorSequence(seqB))
   return similarityToScore(Math.max(direct, mirrored))
 }
+
+/**
+ * Word-verification pass mark, tuned on the realistic cross-signer benchmark
+ * (scripts/eval-realistic.mjs): with the active-hand reference data it keeps
+ * ~86% of correct attempts while letting ~19% of wrong words through.
+ */
+export const WORD_MATCH_THRESHOLD = 93
+
+// Same cut the build script uses to call a reference "healthy" (it actually moves).
+const HEALTHY_MOTION = 0.001
+
+/**
+ * Which reference ids to score a word against: every signer's non-mirror
+ * entry that really moves, or all of them when none do (better a weak
+ * yardstick than none). Mirrors are skipped — dtwScore already checks them.
+ */
+export function pickScoringReferenceIds(targets: { id: string; motion?: number }[]): string[] {
+  const real = targets.filter((t) => !t.id.endsWith('-mirror'))
+  const healthy = real.filter((t) => (t.motion ?? 0) >= HEALTHY_MOTION)
+  return (healthy.length > 0 ? healthy : real).map((t) => t.id)
+}
+
+/**
+ * Scores a recording against every available signer's reference of the same
+ * word and keeps the best. Signers differ in speed and style, so one take is
+ * a noisy yardstick; a learner who matches *any* natural variant is accepted.
+ * (Benchmarked against averaging the top two/three: the best-of-all score
+ * separated right from wrong words more cleanly once the references were
+ * built from the signing hand.)
+ */
+export function scoreAgainstReferences(recording: number[][], references: number[][][]): number {
+  const trimmed = trimToMotion(recording)
+  return Math.max(...references.map((reference) => dtwScore(trimmed, reference)))
+}

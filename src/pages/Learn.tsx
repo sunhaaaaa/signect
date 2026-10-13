@@ -7,12 +7,11 @@ import { useWebcam } from '../hooks/useWebcam'
 import { useHandTracking } from '../hooks/useHandTracking'
 import { useSignMatch } from '../hooks/useSignMatch'
 import { useSignReferences } from '../hooks/useSignReferences'
-import { useWordMotionReference } from '../hooks/useWordMotionReference'
+import { useWordScoringReferences } from '../hooks/useWordScoringReferences'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
 import { useStageHeight } from '../hooks/useStageHeight'
-import { dtwScore, trimToMotion } from '../lib/dtw'
-import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
+import { pickScoringReferenceIds, scoreAgainstReferences, WORD_MATCH_THRESHOLD } from '../lib/dtw'
 import { markMastered, toggleWordListEntry, isInWordList, loadProgress, masteredCount } from '../lib/progressStore'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
@@ -31,7 +30,10 @@ import {
 const TabBar = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.space.sm};
-  margin-bottom: ${({ theme }) => theme.space.lg};
+  // overflow-x:auto also clips y, which sliced the pills' drop shadows into a
+  // hard line — pad inside the scroller so the shadows have room.
+  padding: 6px 6px 12px;
+  margin: -6px -6px ${({ theme }) => theme.space.sm};
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -54,6 +56,10 @@ const TabButton = styled.button<{ $active: boolean }>`
   color: ${({ theme, $active }) => ($active ? '#fff' : theme.colors.text)};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
 
   &:active {
     transform: scale(0.96);
@@ -104,12 +110,22 @@ const TopicName = styled.div`
 const BackRow = styled.button`
   display: flex;
   align-items: center;
+  align-self: flex-start;
+  width: fit-content;
   flex-shrink: 0;
   gap: ${({ theme }) => theme.space.xs};
+  // Reset native button chrome — without this the row rendered as a
+  // full-width grey bordered bar (stretched by the flex column parent).
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: ${({ theme }) => theme.fonts.heading};
   font-size: ${({ theme }) => theme.fontSize.body};
   font-weight: 700;
-  color: ${({ theme }) => theme.colors.primary};
-  margin-bottom: ${({ theme }) => theme.space.md};
+  text-align: left;
+  color: ${({ theme }) => theme.colors.primaryDark};
+  margin-bottom: ${({ theme }) => theme.space.xs};
 `
 
 const BackButton = styled.button`
@@ -128,6 +144,10 @@ const BackButton = styled.button`
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   margin-right: 4px;
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
 
   &:active {
     transform: scale(0.95);
@@ -171,7 +191,9 @@ const HeaderProgressTrack = styled.div`
   height: 10px;
   flex-shrink: 0;
   border-radius: ${({ theme }) => theme.radius.pill};
-  background: ${({ theme }) => theme.colors.bg};
+  // Was theme.colors.bg — the same color as the page, so the unfilled part
+  // of the bar was invisible and the fill looked like a stray stripe.
+  background: ${({ theme }) => theme.colors.border};
   overflow: hidden;
   margin-bottom: ${({ theme }) => theme.space.lg};
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.04s both;
@@ -237,6 +259,13 @@ const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
           : 'transparent'};
   transition: box-shadow 0.2s ease;
   animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
+
+  /* Stacked layout: the parent has no fixed height, so 100% collapsed the
+     idle camera panel to a ~70px sliver. Give it a real 4:3 frame. */
+  @media (max-width: 720px) {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
 `
 
 const ScoreBadge = styled.span<{ $status: 'idle' | 'correct' | 'incorrect' }>`
@@ -247,7 +276,7 @@ const ScoreBadge = styled.span<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   background: ${({ $status, theme }) =>
     $status === 'correct' ? theme.colors.success : $status === 'incorrect' ? theme.colors.error : 'rgba(0, 0, 0, 0.55)'};
   border-radius: ${({ theme }) => theme.radius.pill};
-  color: white;
+  color: ${({ $status, theme }) => ($status === 'correct' ? theme.colors.text : 'white')};
   font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
   padding: 5px ${({ theme }) => theme.space.sm};
@@ -297,6 +326,9 @@ const ModelBadge = styled.span`
 `
 
 const Placeholder = styled.p`
+  margin: 0;
+  padding: 0 ${({ theme }) => theme.space.md};
+  text-align: center;
   color: #9aa0c3;
   font-size: ${({ theme }) => theme.fontSize.body};
 `
@@ -313,6 +345,23 @@ const NavRow = styled.div`
   display: flex;
   gap: ${({ theme }) => theme.space.sm};
   margin-bottom: ${({ theme }) => theme.space.sm};
+`
+
+const IntroHead = styled.div`
+  max-width: 640px;
+  margin: ${({ theme }) => theme.space.xl} auto 0;
+  text-align: center;
+`
+
+const IntroTitle = styled.h1`
+  margin: 0 0 ${({ theme }) => theme.space.xs};
+  font-size: ${({ theme }) => theme.fontSize.heading};
+`
+
+const IntroSubtitle = styled.p`
+  margin: 0;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.textMuted};
 `
 
 const IntroGrid = styled.div`
@@ -376,6 +425,8 @@ const WordListGrid = styled.div`
 `
 
 const WordListChip = styled.button`
+  min-width: 52px;
+  min-height: 44px;
   padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
@@ -639,7 +690,7 @@ export default function Learn() {
 
   // Words carry real motion, so a single averaged pose can't verify them —
   // record a short attempt and compare its whole path via DTW instead.
-  const referenceSequence = useWordMotionReference(animationSignId)
+  const scoringReferences = useWordScoringReferences(isWordTab ? pickScoringReferenceIds(targets) : [])
   const motion = useMotionRecorder(landmarks)
   const [attempt, setAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
   // Distinct from `attempt`: this fires when scoring couldn't happen at all
@@ -661,15 +712,15 @@ export default function Learn() {
       motion.stop()
       if (motion.sequence.length < 5) {
         setAttemptError('녹화 시간이 너무 짧아요. 동작을 하면서 좀 더 길게 녹화해보세요.')
-      } else if (!referenceSequence || referenceSequence.length < 5) {
+      } else if (scoringReferences === null) {
+        setAttemptError('채점용 동작 데이터를 불러오는 중이에요. 잠시 후 다시 시도해보세요.')
+      } else if (scoringReferences.length === 0) {
         setAttemptError('이 단어는 채점용 동작 데이터가 부족해요. 다른 단어로 시도해보세요.')
       } else {
-        // Button-press reaction time leaves a few "not moving yet/anymore"
-        // frames at the edges of a live recording that the pre-cut AIHub
-        // reference doesn't have — trim those before scoring so DTW isn't
-        // spending its alignment budget absorbing dead time. See dtw.ts.
-        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
-        const matched = s >= DEFAULT_MATCH_THRESHOLD
+        // Trims the button-press dead frames and keeps the best score across
+        // all signers' references — see scoreAgainstReferences in dtw.ts.
+        const s = scoreAgainstReferences(motion.sequence, scoringReferences)
+        const matched = s >= WORD_MATCH_THRESHOLD
         setAttempt({ score: s, isMatch: matched })
         setAttemptError(null)
         if (matched && currentItem) markMastered(currentItem.category, currentItem.label)
@@ -713,17 +764,23 @@ export default function Learn() {
   if (tab === null) {
     const mastery = introMastery()
     return (
-      <IntroGrid>
-        {LEARN_TABS.map((t) => (
-          <IntroCard key={t.key} onClick={() => switchTab(t.key)}>
-            <IntroIcon>
-              <PixelGlyph kind={topicGlyphKind(`intro:${t.key}`)} />
-            </IntroIcon>
-            <IntroLabel>{t.label}</IntroLabel>
-            <IntroProgress>{mastery[t.key]} 완료</IntroProgress>
-          </IntroCard>
-        ))}
-      </IntroGrid>
+      <>
+        <IntroHead>
+          <IntroTitle>무엇을 배워볼까요?</IntroTitle>
+          <IntroSubtitle>배우고 싶은 종류를 골라 주세요.</IntroSubtitle>
+        </IntroHead>
+        <IntroGrid>
+          {LEARN_TABS.map((t) => (
+            <IntroCard key={t.key} onClick={() => switchTab(t.key)}>
+              <IntroIcon>
+                <PixelGlyph kind={topicGlyphKind(`intro:${t.key}`)} />
+              </IntroIcon>
+              <IntroLabel>{t.label}</IntroLabel>
+              <IntroProgress>{mastery[t.key]} 완료</IntroProgress>
+            </IntroCard>
+          ))}
+        </IntroGrid>
+      </>
     )
   }
 

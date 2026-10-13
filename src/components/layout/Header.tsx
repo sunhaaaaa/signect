@@ -41,6 +41,11 @@ const BackNavButton = styled.button`
   &:active {
     transform: scale(0.9);
   }
+
+  @media (max-width: 480px) {
+    width: 44px;
+    height: 44px;
+  }
 `
 
 const LogoLink = styled(NavLink)`
@@ -76,9 +81,20 @@ const NavItem = styled(NavLink)`
     background: ${({ theme }) => theme.colors.bg};
   }
 
+  display: inline-flex;
+  align-items: center;
+
   @media (max-width: 480px) {
-    padding: 7px 10px;
-    font-size: 11px;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    padding: 0 8px;
+    font-size: ${({ theme }) => theme.fontSize.caption};
+  }
+
+  /* Back button + 5 links filled 390px exactly; 360px phones need slack. */
+  @media (max-width: 380px) {
+    padding: 0 5px;
   }
 `
 

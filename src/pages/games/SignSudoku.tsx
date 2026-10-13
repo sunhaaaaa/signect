@@ -50,6 +50,11 @@ const Cell = styled.button<{
   border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '2px' : '1px')};
   border-right-color: ${({ theme }) => theme.colors.primarySoft};
   border-bottom-color: ${({ theme }) => theme.colors.primarySoft};
+
+  /* Board clips overflow (rounded corners), so draw the keyboard ring inside the cell. */
+  &:focus-visible {
+    outline-offset: -3px;
+  }
 `
 
 const Palette = styled.div`
@@ -57,10 +62,22 @@ const Palette = styled.div`
   grid-template-columns: repeat(10, 1fr);
   gap: ${({ theme }) => theme.space.xs};
   margin-top: ${({ theme }) => theme.space.md};
+
+  /* 10 keys across a phone-width card made ~26px targets: two rows of five. */
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(5, 1fr);
+    gap: ${({ theme }) => theme.space.sm};
+  }
 `
 
 const PaletteCell = styled.button`
   aspect-ratio: 1;
+
+  @media (max-width: 480px) {
+    aspect-ratio: auto;
+    min-height: 44px;
+  }
+
   border: none;
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
@@ -74,7 +91,9 @@ const PaletteCell = styled.button`
   }
 
   &:disabled {
-    opacity: 0.5;
+    /* Browser-default disabled text stacked with this opacity gave ~2:1 ghost digits. */
+    color: ${({ theme }) => theme.colors.textMuted};
+    opacity: 0.6;
   }
 `
 
@@ -89,9 +108,16 @@ const DifficultyButton = styled.button<{ $active: boolean }>`
   font-size: ${({ theme }) => theme.fontSize.caption};
   border: none;
   border-radius: ${({ theme }) => theme.radius.pill};
-  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.bg)};
+  // Inactive used theme.colors.bg — identical to the page, so the two
+  // unselected levels read as bare text rather than buttons.
+  background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
   color: ${({ theme }) => theme.colors.text};
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
 
   &:active {
     transform: scale(0.94);

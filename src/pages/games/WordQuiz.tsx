@@ -50,7 +50,7 @@ const ResultCard = styled.div`
 const ResultScore = styled.div`
   font-family: ${({ theme }) => theme.fonts.heading};
   font-size: ${({ theme }) => theme.fontSize.display};
-  color: ${({ theme }) => theme.colors.accent};
+  color: ${({ theme }) => theme.colors.accentInk};
   margin-bottom: ${({ theme }) => theme.space.sm};
 `
 
@@ -96,7 +96,7 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
   border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme, $state }) =>
     $state === 'correct' ? theme.colors.success : $state === 'wrong' ? theme.colors.error : theme.colors.surface};
-  color: ${({ theme, $state }) => ($state === 'idle' ? theme.colors.text : '#fff')};
+  color: ${({ theme, $state }) => ($state === 'wrong' ? '#fff' : theme.colors.text)};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 

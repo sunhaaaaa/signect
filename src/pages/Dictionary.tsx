@@ -47,6 +47,22 @@ const ChipRow = styled.div`
   flex-wrap: wrap;
   gap: ${({ theme }) => theme.space.sm};
   margin-bottom: ${({ theme }) => theme.space.lg};
+
+  /* 19 topic chips wrapped to 7 rows and pushed the results off the first
+     screen; on phones they become one swipeable row instead. */
+  @media (max-width: 480px) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-left: -${({ theme }) => theme.space.md};
+    margin-right: -${({ theme }) => theme.space.md};
+    padding: 6px ${({ theme }) => theme.space.md} 8px;
+    margin-bottom: ${({ theme }) => theme.space.sm};
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
 `
 
 const Chip = styled.button<{ $active: boolean }>`
@@ -62,7 +78,12 @@ const Chip = styled.button<{ $active: boolean }>`
   color: ${({ theme }) => theme.colors.text};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   white-space: nowrap;
+  flex-shrink: 0;
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
 
   &:active {
     transform: scale(0.94);
@@ -101,6 +122,10 @@ const WordChip = styled.button<{ $active: boolean }>`
   box-shadow: ${({ theme, $active }) => ($active ? theme.shadow.glowPrimary : theme.shadow.cardSm)};
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
+
   &:active {
     transform: scale(0.94);
   }
@@ -132,6 +157,51 @@ const Placeholder = styled.p`
   font-size: ${({ theme }) => theme.fontSize.body};
   text-align: center;
   padding: ${({ theme }) => theme.space.lg} 0;
+`
+
+const EmptyState = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.xs};
+  padding: ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.md};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  text-align: center;
+`
+
+const EmptyTitle = styled.p`
+  margin: 0;
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  font-weight: 800;
+  color: ${({ theme }) => theme.colors.text};
+  overflow-wrap: anywhere;
+`
+
+const EmptyHint = styled.p`
+  margin: 0;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+const EmptyReset = styled.button`
+  margin-top: ${({ theme }) => theme.space.sm};
+  min-height: 44px;
+  padding: 0 ${({ theme }) => theme.space.lg};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-size: ${({ theme }) => theme.fontSize.label};
+  font-weight: 800;
+  background: ${({ theme }) => theme.colors.gold};
+  color: ${({ theme }) => theme.colors.text};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  &:active {
+    transform: scale(0.94);
+  }
 `
 
 // "차라락" split: browsing content narrows into a left column and the sign
@@ -168,6 +238,7 @@ const PreviewPane = styled.div<{ $split: boolean }>`
     opacity: 1;
     transform: none;
     margin-top: ${({ theme }) => theme.space.lg};
+    scroll-margin-top: ${({ theme }) => theme.space.md};
   }
 `
 
@@ -185,7 +256,12 @@ export default function Dictionary() {
   // cue it appeared at all. `block: 'nearest'` makes this a no-op on the
   // side-by-side desktop layout, where the preview is already in view.
   useEffect(() => {
-    if (selected) previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    if (!selected) return
+    // Stacked layout: 'nearest' ran before the sign canvas had its height,
+    // saw the (still short) pane as fully visible and never scrolled, leaving
+    // the new preview cut off at the fold. Align its top instead.
+    const stacked = window.matchMedia('(max-width: 860px)').matches
+    previewRef.current?.scrollIntoView({ behavior: 'smooth', block: stacked ? 'start' : 'nearest' })
   }, [selected])
 
   // Re-sync from the URL when it changes without a matching local keystroke —
@@ -283,7 +359,21 @@ export default function Dictionary() {
           {isLoading ? (
             <Placeholder>단어 데이터를 불러오는 중...</Placeholder>
           ) : filtered.length === 0 ? (
-            <Placeholder>&ldquo;{query}&rdquo;에 해당하는 단어를 찾지 못했어요.</Placeholder>
+            <EmptyState role="status">
+              <EmptyTitle>
+                {query.trim() ? <>&ldquo;{query.trim()}&rdquo;에 해당하는 단어를 찾지 못했어요</> : '이 주제에는 아직 단어가 없어요'}
+              </EmptyTitle>
+              <EmptyHint>철자를 확인하거나 다른 주제를 골라 보세요.</EmptyHint>
+              <EmptyReset
+                type="button"
+                onClick={() => {
+                  handleQueryChange('')
+                  setTopic('all')
+                }}
+              >
+                검색 초기화
+              </EmptyReset>
+            </EmptyState>
           ) : (
             <>
               <ResultsMeta>

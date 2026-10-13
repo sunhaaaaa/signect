@@ -6,8 +6,10 @@ const Back = styled(Link)`
   font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
   color: ${({ theme }) => theme.colors.primaryDark};
-  display: inline-block;
-  margin-bottom: ${({ theme }) => theme.space.md};
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: ${({ theme }) => theme.space.xs};
 `
 
 const TitleRow = styled.div`
@@ -37,6 +39,9 @@ const Grid = styled.div<{ $boardWidth: 'wide' | 'compact' | 'even' }>`
   grid-template-columns: ${({ $boardWidth }) =>
     $boardWidth === 'compact' ? 'minmax(0, 420px) 1fr' : $boardWidth === 'even' ? '1fr 1fr' : '1.2fr 1fr'};
   gap: ${({ theme }) => theme.space.lg};
+  // The board card hugs its content; stretching it to the (taller) camera
+  // column left a big empty white slab under the board.
+  align-items: start;
 
   @media (max-width: 780px) {
     grid-template-columns: 1fr;

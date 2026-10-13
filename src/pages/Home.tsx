@@ -198,6 +198,12 @@ const SearchForm = styled.form`
   border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: box-shadow 0.2s ease;
+
+  /* The input itself drops its outline, so the whole pill shows focus. */
+  &:focus-within {
+    box-shadow: ${({ theme }) => theme.shadow.glowPrimary};
+  }
 
   @media (min-width: ${DESKTOP_BP}) {
     margin-top: 30px;
@@ -229,6 +235,7 @@ const SearchIcon = styled.span`
 const SearchInput = styled.input`
   flex: 1;
   min-width: 0;
+  min-height: 44px;
   border: none;
   background: transparent;
   padding: 10px 0;
@@ -247,6 +254,7 @@ const SearchInput = styled.input`
 
 const SearchButton = styled.button`
   flex-shrink: 0;
+  min-height: 44px;
   padding: 10px 18px;
   border: none;
   border-radius: ${({ theme }) => theme.radius.pill};
@@ -420,7 +428,7 @@ const QuickStartChevron = styled.span`
 
   @media (min-width: ${DESKTOP_BP}) {
     display: block;
-    color: #c7cbd1;
+    color: ${({ theme }) => theme.colors.textMuted};
     font-size: 20px;
     font-weight: 700;
   }
@@ -527,6 +535,7 @@ const StreakLink = styled.button`
   border: none;
   background: none;
   padding: 0;
+  min-height: 44px;
   font-size: 14px;
   font-weight: 700;
   color: #bfd3dc;
@@ -534,6 +543,11 @@ const StreakLink = styled.button`
 
   &:active {
     opacity: 0.7;
+  }
+
+  /* Default ring (primaryDark) is too dim on the dark banner. */
+  &:focus-visible {
+    outline-color: ${({ theme }) => theme.colors.gold};
   }
 `
 

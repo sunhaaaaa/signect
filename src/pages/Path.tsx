@@ -116,7 +116,7 @@ const PathNodeButton = styled.button<{ $state: 'done' | 'current' | 'locked' }>`
   font-size: ${({ theme }) => theme.fontSize.title};
   background: ${({ theme, $state }) =>
     $state === 'done' ? theme.colors.accent : $state === 'current' ? theme.colors.gold : theme.colors.surface};
-  color: ${({ theme, $state }) => ($state === 'done' ? '#fff' : theme.colors.text)};
+  color: ${({ theme }) => theme.colors.text}; /* white on the green 'done' fill was 2.2:1 */
   box-shadow: ${({ theme, $state }) =>
     $state === 'locked' ? 'none' : $state === 'current' ? theme.shadow.glowGold : theme.shadow.cardSm};
   opacity: ${({ $state }) => ($state === 'locked' ? 0.45 : 1)};
@@ -142,7 +142,7 @@ const DoneBadge = styled.span`
   align-items: center;
   justify-content: center;
   font-size: ${({ theme }) => theme.fontSize.body};
-  color: #fff;
+  color: ${({ theme }) => theme.colors.text};
 `
 
 const MoreNote = styled.p`

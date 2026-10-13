@@ -10,7 +10,7 @@ const Header = styled.div`
 `
 
 const Title = styled.h1`
-  font-size: clamp(32px, 9vw, 56px);
+  font-size: ${({ theme }) => theme.fontSize.display};
   font-weight: 900;
   margin: 0 0 ${({ theme }) => theme.space.sm};
   color: ${({ theme }) => theme.colors.primaryDark};
@@ -80,7 +80,7 @@ const DailyBadge = styled.span`
   display: inline-block;
   font-size: ${({ theme }) => theme.fontSize.caption};
   font-weight: 700;
-  color: ${({ theme }) => theme.colors.accentDark};
+  color: ${({ theme }) => theme.colors.accentInk};
   background: ${({ theme }) => theme.colors.accentSoft};
   border-radius: ${({ theme }) => theme.radius.pill};
   padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.sm};

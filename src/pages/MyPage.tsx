@@ -167,10 +167,10 @@ const ModalCard = styled.div`
 
 const CloseButton = styled.button`
   position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 32px;
-  height: 32px;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
   font-size: ${({ theme }) => theme.fontSize.body};
   border: none;
   border-radius: 50%;
@@ -421,7 +421,8 @@ const ModalTitle = styled.strong`
 const LogoutLink = styled.button`
   display: block;
   margin: ${({ theme }) => theme.space.xl} auto 0;
-  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.sm};
+  min-height: 44px;
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.md};
   border: none;
   background: none;
   color: ${({ theme }) => theme.colors.textMuted};

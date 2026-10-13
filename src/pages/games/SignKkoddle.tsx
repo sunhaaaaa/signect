@@ -32,7 +32,8 @@ const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
   justify-content: center;
   font-family: ${({ theme }) => theme.fonts.heading};
   font-size: ${({ theme }) => theme.fontSize.bodyLg};
-  color: ${({ $state, theme }) => ($state ? 'white' : theme.colors.text)};
+  /* Dark text on every state: white on the green/amber/grey fills was 1.9-2.2:1. */
+  color: ${({ theme }) => theme.colors.text};
   background: ${({ $state, $pending, theme }) =>
     $state === 'correct'
       ? theme.colors.accent
@@ -42,9 +43,10 @@ const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
           ? '#B7BAD1'
           : $pending
             ? theme.colors.gold
-            : theme.colors.surface};
+            : theme.colors.bg};
   border-radius: ${({ theme }) => theme.radius.sm};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  /* Empty tiles sit on a white card: a bg-tinted fill + hairline keeps the 6x6 grid visible. */
+  box-shadow: inset 0 0 0 2px ${({ $state, $pending, theme }) => ($state || $pending ? 'transparent' : theme.colors.border)};
 `
 
 const Legend = styled.div`
@@ -76,7 +78,7 @@ const Message = styled.p<{ $tone: 'error' | 'success' | 'muted' }>`
   font-size: ${({ theme }) => theme.fontSize.body};
   margin: ${({ theme }) => theme.space.sm} 0 0;
   color: ${({ theme, $tone }) =>
-    $tone === 'error' ? theme.colors.error : $tone === 'success' ? theme.colors.accent : theme.colors.textMuted};
+    $tone === 'error' ? theme.colors.error : $tone === 'success' ? theme.colors.accentInk : theme.colors.textMuted};
 `
 
 const AttemptCount = styled.span`
@@ -208,7 +210,7 @@ export default function SignKkoddle() {
             <>
               <Legend>
                 <LegendItem>
-                  <LegendSwatch $color="#12A88D" />
+                  <LegendSwatch $color="#34C759" /* = theme.colors.accent, the actual 'correct' tile fill (was teal, which matched nothing) */ />
                   초록 = 정답 (정확한 위치)
                 </LegendItem>
                 <LegendItem>

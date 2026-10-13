@@ -40,7 +40,8 @@ export const Button = styled.button<{ $variant?: 'primary' | 'secondary' | 'acce
     if ($variant === 'accent') {
       return css`
         background: ${theme.colors.accent};
-        color: white;
+        /* White on this green is 2.2:1; dark text is 8:1. */
+        color: ${theme.colors.text};
         box-shadow: ${theme.shadow.glowAccent};
       `
     }

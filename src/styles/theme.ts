@@ -6,6 +6,9 @@ export const theme = {
     accent: '#34C759',
     accentDark: '#1FA347',
     accentSoft: '#E4F9E9',
+    // Green for TEXT on light surfaces (accent/accentDark are too light:
+    // 2.2:1 / 3.3:1 on white). 6.6:1 on white, 6:1 on accentSoft.
+    accentInk: '#14692E',
     gold: '#FFC93C',
     goldDark: '#E0A518',
     goldSoft: '#FFF3D6',
@@ -20,7 +23,9 @@ export const theme = {
     dark: '#16232B',
     darkSoft: '#22323C',
     text: '#16161D',
-    textMuted: '#8B93A0',
+    // Darkened from #8B93A0 (3.1:1 on white) to clear WCAG AA 4.5:1 for the
+    // 12–13px meta text that uses it (4.9:1 on surface, 4.7:1 on bg).
+    textMuted: '#6A7280',
     success: '#34C759',
     error: '#E5383B',
   },

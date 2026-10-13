@@ -13,12 +13,11 @@ import { useWebcam } from '../hooks/useWebcam'
 import { useHandTracking } from '../hooks/useHandTracking'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { useSignMatch } from '../hooks/useSignMatch'
-import { useWordMotionReference } from '../hooks/useWordMotionReference'
+import { useWordScoringReferences } from '../hooks/useWordScoringReferences'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
 import { useStageHeight } from '../hooks/useStageHeight'
-import { dtwScore, trimToMotion } from '../lib/dtw'
-import { DEFAULT_MATCH_THRESHOLD } from '../lib/signMatcher'
+import { pickScoringReferenceIds, scoreAgainstReferences, WORD_MATCH_THRESHOLD } from '../lib/dtw'
 import { buildLevelPath, type LessonItem } from '../lib/levelPath'
 import { loadProgress, markMastered, type ProgressData } from '../lib/progressStore'
 
@@ -332,7 +331,7 @@ export default function Lesson() {
           nonMirrorWordTargets[0] ?? targets[0],
         )?.id
       : undefined
-  const referenceSequence = useWordMotionReference(animationSignId)
+  const scoringReferences = useWordScoringReferences(isWordItem ? pickScoringReferenceIds(targets) : [])
 
   const { score: staticScore, isMatch: staticIsMatch, hasHand } = useSignMatch(landmarks, isWordItem ? [] : targets)
   const motion = useMotionRecorder(landmarks)
@@ -366,13 +365,15 @@ export default function Lesson() {
       motion.stop()
       if (motion.sequence.length < 5) {
         setWordAttemptError('녹화 시간이 너무 짧아요. 동작을 하면서 좀 더 길게 녹화해보세요.')
-      } else if (!referenceSequence || referenceSequence.length < 5) {
+      } else if (scoringReferences === null) {
+        setWordAttemptError('채점용 동작 데이터를 불러오는 중이에요. 잠시 후 다시 시도해보세요.')
+      } else if (scoringReferences.length === 0) {
         setWordAttemptError('이 단어는 채점용 동작 데이터가 부족해요.')
       } else {
-        // See dtw.ts's trimToMotion — cuts the button-press-reaction-time
-        // dead frames off both ends before scoring.
-        const s = dtwScore(trimToMotion(motion.sequence), referenceSequence)
-        const matched = s >= DEFAULT_MATCH_THRESHOLD
+        // Trims the button-press dead frames and keeps the best score across
+        // all signers' references — see scoreAgainstReferences in dtw.ts.
+        const s = scoreAgainstReferences(motion.sequence, scoringReferences)
+        const matched = s >= WORD_MATCH_THRESHOLD
         setWordAttempt({ score: s, isMatch: matched })
         setWordAttemptError(null)
         if (matched && currentItem) {

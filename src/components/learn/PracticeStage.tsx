@@ -56,17 +56,19 @@ const StageContent = styled.div`
   min-height: 0;
 `
 
+// Guide and camera labels share one size/line-height so the two stage panels
+// start on the same y (they were 16.5px vs 19px tall, shifting the camera
+// panel 2.5px lower than the guide).
 const CameraLabel = styled.div`
-  font-size: ${({ theme }) => theme.fontSize.body};
+  font-size: ${({ theme }) => theme.fontSize.label};
+  line-height: 1.4;
   font-weight: 700;
   color: ${({ theme }) => theme.colors.textMuted};
   margin-bottom: ${({ theme }) => theme.space.sm};
   flex-shrink: 0;
 `
 
-const GuideLabel = styled(CameraLabel)`
-  font-size: ${({ theme }) => theme.fontSize.label};
-`
+const GuideLabel = CameraLabel
 
 export function PracticeStage({
   camera,

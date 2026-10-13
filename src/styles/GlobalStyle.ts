@@ -38,6 +38,29 @@ export const GlobalStyle = createGlobalStyle`
     text-decoration: none;
   }
 
+  // Pointer-device hover affordance for every button, so cards/chips/CTAs
+  // visibly respond before the click. Gated on (hover: hover) so touch
+  // screens don't get a sticky hover state after a tap.
+  @media (hover: hover) {
+    button:not(:disabled):hover {
+      filter: brightness(0.96);
+    }
+  }
+
+  // Keyboard-only focus ring. Almost every control here is a borderless,
+  // shadow-only pill/card, so the browser default (a thin auto outline) is
+  // nearly invisible against tinted backgrounds. Mouse clicks don't trigger
+  // :focus-visible, so this doesn't add rings on tap/click.
+  a:focus-visible,
+  button:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  input:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid ${({ theme }) => theme.colors.primaryDark};
+    outline-offset: 2px;
+  }
+
   ::selection {
     background: ${({ theme }) => theme.colors.goldSoft};
     color: ${({ theme }) => theme.colors.text};

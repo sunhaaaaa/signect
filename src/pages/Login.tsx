@@ -16,6 +16,14 @@ const Screen = styled.section`
   align-items: center;
   min-height: 74vh;
   padding: ${({ theme }) => theme.space.xxl} 0;
+
+  /* On a wide viewport the docked-to-bottom CTA floats ~160px away from the
+     identity block; keep them together as one centered group instead. */
+  @media (min-width: 900px) {
+    justify-content: center;
+    gap: ${({ theme }) => theme.space.xxl};
+    min-height: 60vh;
+  }
 `
 
 const Identity = styled.div`

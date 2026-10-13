@@ -113,10 +113,15 @@ const PlayButton = styled.button`
   color: white;
   border: none;
   border-radius: ${({ theme }) => theme.radius.pill};
-  padding: 6px 14px;
+  min-height: 36px;
+  padding: 0 16px;
   font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s ease;
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
 
   &:active {
     transform: scale(0.94);
