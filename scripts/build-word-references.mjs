@@ -21,6 +21,12 @@
  *      points marked [-1,-1]) is written to public/data/animations/<seqId>.json
  *      for looped skeleton playback.
  *
+ * RUN scripts/refine-word-references.mjs AFTER this script (`npm run data:refine`).
+ * Step 4 above picks the hand with more valid frames and breaks ties toward
+ * the left hand; OpenPose marks both hands valid almost every frame, so the
+ * idle left hand of right-handed signers was chosen for ~36% of references.
+ * The refine pass re-selects the hand that actually travels.
+ *
  * AIHub sequence IDs encode their source as NIA_SL_WORD####_<SRC>##_<CAM>,
  * where <SRC> is SYN (아바타 합성) or REAL (실제 사람 스튜디오 촬영). REAL is the
  * genuine "실측 데이터" the project's 기획서 claims — SYN was an earlier,
