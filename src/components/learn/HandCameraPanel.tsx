@@ -130,8 +130,8 @@ export function HandCameraPanel({
       {isActive && <LiveBadge>● LIVE</LiveBadge>}
       {isActive && statusText && <StatusBadge>{statusText}</StatusBadge>}
       {isActive && overlay}
-      <Video ref={videoRef} autoPlay playsInline muted style={{ display: isActive ? 'block' : 'none' }} />
-      <LandmarkCanvas ref={canvasRef} />
+      <Video ref={videoRef} autoPlay playsInline muted aria-label="내 카메라 화면" style={{ display: isActive ? 'block' : 'none' }} />
+      <LandmarkCanvas ref={canvasRef} aria-hidden="true" />
       {!isActive && (
         <Placeholder>
           <span>{error ?? '카메라를 켜고 손 모양으로 입력해보세요'}</span>

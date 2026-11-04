@@ -3,6 +3,7 @@ import styled, { keyframes } from 'styled-components'
 import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
+import { LoadFailed } from '../components/ui/LoadFailed'
 import { useWebcam } from '../hooks/useWebcam'
 import { useHandTracking } from '../hooks/useHandTracking'
 import { useSignMatch } from '../hooks/useSignMatch'
@@ -11,6 +12,7 @@ import { useWordScoringReferences } from '../hooks/useWordScoringReferences'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
 import { useStageHeight } from '../hooks/useStageHeight'
+import { matchRank } from '../lib/search'
 import { pickScoringReferenceIds, scoreAgainstReferences, WORD_MATCH_THRESHOLD } from '../lib/dtw'
 import { markMastered, toggleWordListEntry, isInWordList, loadProgress, masteredCount } from '../lib/progressStore'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
@@ -18,6 +20,7 @@ import { StaticHandGuide } from '../components/learn/StaticHandGuide'
 import { PracticeStage } from '../components/learn/PracticeStage'
 import { MatchCelebration } from '../components/learn/MatchCelebration'
 import { PixelGlyph, TOPIC_ICON_KIND, topicGlyphKind } from '../components/brand/PixelTopicIcon'
+import { koCollator } from '../lib/collator'
 import {
   LEARN_TABS,
   LETTER_CURRICULUM,
@@ -442,6 +445,90 @@ const WordListChip = styled.button`
   }
 `
 
+const WORD_LIST_PAGE = 150
+
+const WordSearchInput = styled.input`
+  width: 100%;
+  margin-bottom: ${({ theme }) => theme.space.md};
+  padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.lg};
+  font-family: ${({ theme }) => theme.fonts.body};
+  font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+
+  &::placeholder {
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`
+
+const WordListNote = styled.p`
+  margin: ${({ theme }) => theme.space.md} 0;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+/**
+ * The "전체 단어" list holds ~2,800 words; rendering them all at once made the
+ * page heavy on phones. Shows the first page, a search box (words or 초성)
+ * and a "더 보기" button. Keyed by category by the caller so its state resets
+ * when the learner picks another category.
+ */
+function WordListPicker({ items, onPick }: { items: CurriculumItem[]; onPick: (label: string) => void }) {
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(WORD_LIST_PAGE)
+
+  const matches = useMemo(() => {
+    const q = query.trim()
+    if (!q) return items
+    return items
+      .map((item, index) => ({ item, index, rank: matchRank(item.label, q) }))
+      .filter((m): m is { item: CurriculumItem; index: number; rank: number } => m.rank !== null)
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .map((m) => m.item)
+  }, [items, query])
+  const shown = matches.slice(0, limit)
+
+  return (
+    <>
+      {items.length > WORD_LIST_PAGE && (
+        <WordSearchInput
+          type="search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setLimit(WORD_LIST_PAGE)
+          }}
+          placeholder="단어나 초성으로 찾기 (예: 가족, ㄱㅈ)"
+          aria-label="단어 검색"
+        />
+      )}
+      {matches.length === 0 ? (
+        <WordListNote role="status">“{query.trim()}”에 해당하는 단어가 없어요</WordListNote>
+      ) : (
+        <WordListGrid>
+          {shown.map((item) => (
+            <WordListChip key={item.id} onClick={() => onPick(item.label)}>
+              {item.label}
+            </WordListChip>
+          ))}
+        </WordListGrid>
+      )}
+      {matches.length > shown.length && (
+        <>
+          <WordListNote>
+            {matches.length.toLocaleString()}개 중 {shown.length.toLocaleString()}개 표시
+          </WordListNote>
+          <Button type="button" $variant="secondary" onClick={() => setLimit((n) => n + WORD_LIST_PAGE * 2)}>
+            더 보기
+          </Button>
+        </>
+      )}
+    </>
+  )
+}
+
 export default function Learn() {
   useStudyTimer()
   const { ref: stageWrapRef, height: stageHeight } = useStageHeight()
@@ -452,7 +539,7 @@ export default function Learn() {
     canvasRef,
     isActive,
   )
-  const { references, isLoading: isReferencesLoading } = useSignReferences()
+  const { references, isLoading: isReferencesLoading, failed: referencesFailed, retry: retryReferences } = useSignReferences()
   const [searchParams] = useSearchParams()
 
   // 대분류(topic) → 소분류(subtopic) breakdown. A topic with only one
@@ -534,7 +621,7 @@ export default function Learn() {
           .map((r) => r.label),
       ),
     )
-    labels.sort((a, b) => a.localeCompare(b, 'ko'))
+    labels.sort(koCollator.compare)
     return labels.map((label) => ({ id: `word-${label}`, label, category: 'word' as const }))
   }, [references, wordTopic, wordSubtopic])
 
@@ -691,7 +778,7 @@ export default function Learn() {
   // Words carry real motion, so a single averaged pose can't verify them —
   // record a short attempt and compare its whole path via DTW instead.
   const scoringReferences = useWordScoringReferences(isWordTab ? pickScoringReferenceIds(targets) : [])
-  const motion = useMotionRecorder(landmarks)
+  const motion = useMotionRecorder(landmarks, videoRef)
   const [attempt, setAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
   // Distinct from `attempt`: this fires when scoring couldn't happen at all
   // (recording too short, or — the case that actually bites in practice —
@@ -789,13 +876,15 @@ export default function Learn() {
       <TabBar>
         <BackButton onClick={backToStart}>← 처음으로</BackButton>
         {LEARN_TABS.map((t) => (
-          <TabButton key={t.key} $active={tab === t.key} onClick={() => switchTab(t.key)}>
+          <TabButton key={t.key} $active={tab === t.key} aria-pressed={tab === t.key} onClick={() => switchTab(t.key)}>
             {t.label}
           </TabButton>
         ))}
       </TabBar>
 
-      {showingWordPicker ? (
+      {tab === 'word' && referencesFailed ? (
+        <LoadFailed onRetry={retryReferences} />
+      ) : showingWordPicker ? (
         <TopicGrid>
           <TopicCard onClick={() => chooseTopic('all')}>
             <TopicIcon>
@@ -898,13 +987,11 @@ export default function Learn() {
                   : wordTopic}
             </CurrentTopicLabel>
           </BackRow>
-          <WordListGrid>
-            {wordCurriculum.map((item) => (
-              <WordListChip key={item.id} onClick={() => chooseWord(item.label)}>
-                {item.label}
-              </WordListChip>
-            ))}
-          </WordListGrid>
+          <WordListPicker
+            key={`${wordTopic}|${wordSubtopic}`}
+            items={wordCurriculum}
+            onPick={chooseWord}
+          />
         </>
       ) : (
         <PracticeScreenWrap ref={stageWrapRef} $height={stageHeight}>

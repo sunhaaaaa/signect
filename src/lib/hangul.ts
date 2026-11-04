@@ -8,6 +8,25 @@ const CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ
 const JUNG = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ']
 const JONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ']
 
+const SYLLABLE_START = 0xac00
+const SYLLABLE_END = 0xd7a3
+const SYLLABLES_PER_CHO = 21 * 28
+
+/** 초성 string of a word ("가족" -> "ㄱㅈ"); non-Hangul characters pass through. */
+export function choseongOf(word: string): string {
+  let out = ''
+  for (const ch of word) {
+    const code = ch.codePointAt(0)!
+    out += code >= SYLLABLE_START && code <= SYLLABLE_END ? CHO[Math.floor((code - SYLLABLE_START) / SYLLABLES_PER_CHO)] : ch
+  }
+  return out
+}
+
+/** True when every character is a consonant that can start a syllable (an 초성 search like "ㄱㅈ"). */
+export function isChoseongQuery(query: string): boolean {
+  return query.length > 0 && [...query].every((ch) => CHO.includes(ch))
+}
+
 // Each entry maps a Unicode jamo to the sequence of basic jamo it's signed as.
 const CHO_BASIC: Record<string, string[]> = {
   ㄲ: ['ㄱ', 'ㄱ'],

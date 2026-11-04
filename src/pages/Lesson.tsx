@@ -19,7 +19,8 @@ import { useStudyTimer } from '../hooks/useStudyTimer'
 import { useStageHeight } from '../hooks/useStageHeight'
 import { pickScoringReferenceIds, scoreAgainstReferences, WORD_MATCH_THRESHOLD } from '../lib/dtw'
 import { buildLevelPath, type LessonItem } from '../lib/levelPath'
-import { loadProgress, markMastered, type ProgressData } from '../lib/progressStore'
+import { markMastered } from '../lib/progressStore'
+import { useProgress } from '../hooks/useProgress'
 
 const Title = styled.h1`
   font-size: ${({ theme }) => theme.fontSize.bodyLg};
@@ -242,11 +243,7 @@ export default function Lesson() {
   }, [isAuthLoading, user, navigate])
 
   const { references, isLoading: isReferencesLoading } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
-
+  const [progress] = useProgress()
   const levelPath = useMemo(
     () => (progress ? buildLevelPath(references, progress) : null),
     [references, progress],
@@ -334,7 +331,7 @@ export default function Lesson() {
   const scoringReferences = useWordScoringReferences(isWordItem ? pickScoringReferenceIds(targets) : [])
 
   const { score: staticScore, isMatch: staticIsMatch, hasHand } = useSignMatch(landmarks, isWordItem ? [] : targets)
-  const motion = useMotionRecorder(landmarks)
+  const motion = useMotionRecorder(landmarks, videoRef)
   const [wordAttempt, setWordAttempt] = useState<{ score: number; isMatch: boolean } | null>(null)
   // See Learn.tsx's identical `attemptError` for why this exists: without
   // it, stopping a recording that can't be scored (too short, or this
@@ -393,10 +390,11 @@ export default function Lesson() {
   }
 
   const startCheckPhase = () => {
-    const fresh = loadProgress()
-    const masteredKeys = new Set(fresh.mastered.map((m) => m.key))
-    const newItems = teachItems.filter((it) => !it.isReview)
-    const queue = newItems.filter((it) => !masteredKeys.has(itemMatchKey(it)))
+    // Quiz EVERY new item this lesson taught — including the ones the learner
+    // already matched on camera while learning them. (Filtering those out
+    // used to leave a single question, or none, after a six-item lesson.)
+    // Shuffled so the quiz isn't just the teaching order replayed.
+    const queue = shuffled(teachItems.filter((it) => !it.isReview))
     if (queue.length === 0) {
       setPhase('complete')
     } else {

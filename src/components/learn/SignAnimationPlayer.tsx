@@ -211,7 +211,7 @@ export function SignAnimationPlayer({ signId, label }: { signId: string; label: 
     <Box>
       {status === 'loading' && <Placeholder>"{label}" 시범 동작을 불러오는 중...</Placeholder>}
       {status === 'empty' && <Placeholder>이 단어의 시범 동작이 아직 없습니다.</Placeholder>}
-      <Canvas ref={canvasRef} style={{ display: status === 'ready' ? 'block' : 'none' }} />
+      <Canvas ref={canvasRef} role="img" aria-label={`"${label}" 수어 시범 동작`} style={{ display: status === 'ready' ? 'block' : 'none' }} />
       {status === 'ready' && (
         <PlayButton onClick={() => setIsPlaying((p) => !p)}>{isPlaying ? '일시정지' : '재생'}</PlayButton>
       )}

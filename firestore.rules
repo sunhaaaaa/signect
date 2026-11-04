@@ -7,6 +7,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function validLeaderboardEntry(data) {
+      return data.keys().hasOnly(['displayName', 'points', 'level', 'updatedAt'])
+        && data.keys().hasAll(['displayName', 'points', 'level', 'updatedAt'])
+        && data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 60
+        && data.points is int
+        && data.points >= 0
+        && data.points <= 100000
+        && data.level is int
+        && data.level >= 0
+        && data.level <= 10000
+        && data.updatedAt == request.time;
+    }
+
     // users/{uid} — profile (displayName, level, points, streak, mascot
     // items). Only the owner can write; only the owner can read the full
     // doc (a future leaderboard should read a trimmed public projection
@@ -31,9 +46,18 @@ service cloud.firestore {
 
     // leaderboardWeekly/{weekId}/entries/{uid} — everyone signed in can
     // read the board; each user can only write their own entry.
+    //
+    // Points are computed on the client (see lib/leaderboard.ts), so the rules
+    // can't prove a score is honest, but they do keep entries well-formed and
+    // bounded: exactly the four fields the app writes, sane types, a display
+    // name that fits the board, and a points/level ceiling far above anything
+    // a week of real play produces. A hand-written 99999999 is rejected.
     match /leaderboardWeekly/{weekId}/entries/{uid} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && validLeaderboardEntry(request.resource.data);
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
     // Everything else is closed by default.

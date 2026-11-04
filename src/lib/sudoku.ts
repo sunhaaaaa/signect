@@ -56,16 +56,56 @@ export function generateSolvedGrid(): Grid {
 }
 
 /**
- * Removes cells from a solved grid to make a puzzle. Doesn't guarantee a
- * unique solution — an accepted simplification for a learning-focused game.
+ * Counts solutions of a (partially filled) grid, giving up once `limit` is
+ * reached. Always branches on the empty cell with the fewest candidates, which
+ * keeps even sparse puzzles fast.
+ */
+export function countSolutions(grid: Grid, limit = 2): number {
+  let bestRow = -1
+  let bestCol = -1
+  let bestCandidates: number[] | null = null
+  for (let row = 0; row < 9 && bestCandidates?.length !== 0; row++) {
+    for (let col = 0; col < 9; col++) {
+      if (grid[row][col] !== 0) continue
+      const candidates: number[] = []
+      for (let num = 1; num <= 9; num++) if (isValidPlacement(grid, row, col, num)) candidates.push(num)
+      if (bestCandidates === null || candidates.length < bestCandidates.length) {
+        bestRow = row
+        bestCol = col
+        bestCandidates = candidates
+        if (candidates.length === 0) break
+      }
+    }
+  }
+  if (bestCandidates === null) return 1 // no empty cell left: this grid is itself a solution
+  let found = 0
+  for (const num of bestCandidates) {
+    grid[bestRow][bestCol] = num
+    found += countSolutions(grid, limit - found)
+    grid[bestRow][bestCol] = 0
+    if (found >= limit) break
+  }
+  return found
+}
+
+/**
+ * Removes cells from a solved grid to make a puzzle with exactly ONE solution,
+ * so the game can safely flag any entry that differs from `solution` as wrong
+ * (a puzzle with several solutions would mark valid entries red). A cell is
+ * only blanked if the puzzle stays uniquely solvable, so a hard puzzle may
+ * keep a few more clues than its target when no further cell can be removed.
  */
 export function makePuzzle(solution: Grid, difficulty: Difficulty): Grid {
   const puzzle = solution.map((row) => [...row])
   const cellsToRemove = 81 - CLUES_BY_DIFFICULTY[difficulty]
   const positions = shuffled(Array.from({ length: 81 }, (_, i) => [Math.floor(i / 9), i % 9] as const))
-  for (let i = 0; i < cellsToRemove; i++) {
-    const [r, c] = positions[i]
+  let removed = 0
+  for (const [r, c] of positions) {
+    if (removed >= cellsToRemove) break
+    const value = puzzle[r][c]
     puzzle[r][c] = 0
+    if (countSolutions(puzzle, 2) === 1) removed++
+    else puzzle[r][c] = value
   }
   return puzzle
 }

@@ -23,6 +23,14 @@ export interface LeaderboardEntry {
   level: number
 }
 
+const MAX_NAME_LENGTH = 60 // matches validLeaderboardEntry in firestore.rules
+
+/** A name the security rules will accept: non-empty (Kakao can return "") and at most 60 characters. */
+export function boardName(displayName: string | null | undefined): string {
+  const name = displayName?.trim()
+  return name ? Array.from(name).slice(0, MAX_NAME_LENGTH).join('') : '수어러'
+}
+
 /** Upserts this user's current-week score. Call whenever local weekly points change. */
 export async function writeWeeklyScore(
   user: User,
@@ -33,9 +41,9 @@ export async function writeWeeklyScore(
   if (!db) return
   const ref = doc(db, 'leaderboardWeekly', weekKey, 'entries', user.uid)
   await setDoc(ref, {
-    displayName: user.displayName ?? '수어러',
-    points,
-    level,
+    displayName: boardName(user.displayName),
+    points: Math.max(0, Math.round(points)),
+    level: Math.max(0, Math.round(level)),
     updatedAt: serverTimestamp(),
   })
 }

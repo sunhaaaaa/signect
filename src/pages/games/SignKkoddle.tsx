@@ -12,6 +12,7 @@ import { useStudyTimer } from '../../hooks/useStudyTimer'
 import { recordKkoddleWin } from '../../lib/progressStore'
 import { evaluateGuess, pickRandomWord, pickWordForSeed, todayKey, type TileState } from '../../lib/wordle'
 import { decomposeWord } from '../../lib/hangul'
+import { LoadFailed } from '../../components/ui/LoadFailed'
 
 const MAX_ATTEMPTS = 6
 const JAMO_LENGTH = 6 // e.g. "간편" → ㄱ,ㅏ,ㄴ,ㅍ,ㅕ,ㄴ (6) — words are picked so the total comes to exactly this
@@ -100,7 +101,7 @@ function tokensEqual(a: string[], b: string[]) {
 
 export default function SignKkoddle() {
   useStudyTimer()
-  const { references, isLoading } = useSignReferences()
+  const { references, isLoading, failed, retry } = useSignReferences()
 
   const wordPool = useMemo(() => {
     const labels = Array.from(new Set(references.filter((r) => r.category === 'word').map((r) => r.label)))
@@ -202,6 +203,8 @@ export default function SignKkoddle() {
         <div>
           {isLoading ? (
             <p style={{ textAlign: 'center', color: '#6B7290', fontSize: 13 }}>단어 데이터를 불러오는 중...</p>
+          ) : failed ? (
+            <LoadFailed onRetry={retry} />
           ) : wordPool.length === 0 ? (
             <p style={{ textAlign: 'center', color: '#6B7290', fontSize: 13 }}>
               사용할 수 있는 단어가 없습니다.

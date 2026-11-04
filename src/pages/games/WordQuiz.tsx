@@ -7,15 +7,9 @@ import { SignAnimationPlayer } from '../../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../../components/learn/StaticHandGuide'
 import { useSignReferences } from '../../hooks/useSignReferences'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
-import { loadProgress, recordQuizResult } from '../../lib/progressStore'
-
-const ROUNDS = 5
-
-function pickSessionWords(preferred: string[], fallback: string[]): string[] {
-  const pool = preferred.length > 0 ? preferred : fallback
-  const shuffled = [...pool].sort(() => Math.random() - 0.5)
-  return shuffled.slice(0, Math.min(ROUNDS, shuffled.length))
-}
+import { loadProgress, masteredWordLabels, recordQuizResult } from '../../lib/progressStore'
+import { LoadFailed } from '../../components/ui/LoadFailed'
+import { QUIZ_ROUNDS, pickQuizWords } from '../../lib/quizWords'
 
 function shuffled<T>(arr: T[]): T[] {
   const out = [...arr]
@@ -111,22 +105,27 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
 
 export default function WordQuiz() {
   useStudyTimer()
-  const { references, isLoading } = useSignReferences()
+  const { references, isLoading, failed, retry } = useSignReferences()
   const wordRefs = useMemo(() => references.filter((r) => r.category === 'word'), [references])
   const allLabels = useMemo(() => Array.from(new Set(wordRefs.map((r) => r.label))), [wordRefs])
 
   const [sessionWords, setSessionWords] = useState<string[]>([])
-  const [usedWordList, setUsedWordList] = useState(false)
+  // How many of this session's questions came from the learner's own material
+  // (단어장 + words they already learned); the rest are topped-up random words.
+  const [ownCount, setOwnCount] = useState(0)
   const [roundIndex, setRoundIndex] = useState(0)
   const [roundSolved, setRoundSolved] = useState<boolean[]>([])
   const [finished, setFinished] = useState(false)
 
   const startSession = () => {
     const progress = loadProgress()
-    const listLabels = progress.wordList.map((w) => w.label).filter((label) => allLabels.includes(label))
-    const words = pickSessionWords(listLabels, allLabels)
+    // 단어장 + 레슨/학습에서 익힌 단어를 합쳐서 출제 (중복 제거). 둘 다 비어 있을 때만 전체 단어.
+    const own = Array.from(new Set([...progress.wordList.map((w) => w.label), ...masteredWordLabels(progress)])).filter(
+      (label) => allLabels.includes(label),
+    )
+    const { words, ownCount: fromOwn } = pickQuizWords(own, allLabels)
     setSessionWords(words)
-    setUsedWordList(listLabels.length > 0)
+    setOwnCount(fromOwn)
     setRoundIndex(0)
     setRoundSolved(words.map(() => false))
     setFinished(false)
@@ -161,7 +160,9 @@ export default function WordQuiz() {
   // 오답 선택지 — 단어 카테고리 전체 라벨 풀에서 정답을 뺀 나머지 중 무작위 3개
   // (Lesson.tsx 확인 단계의 labelPoolByCategory/handleChoiceClick과 같은 패턴).
   const [choices, setChoices] = useState<string[]>([])
-  const [selectedChoice, setSelectedChoice] = useState<string | null>(null)
+  // Every wrong pick this round stays marked (and disabled) so a retry never
+  // re-offers a choice the learner already knows is wrong.
+  const [wrongChoices, setWrongChoices] = useState<string[]>([])
   const [choiceFeedback, setChoiceFeedback] = useState<'correct' | 'incorrect' | null>(null)
 
   useEffect(() => {
@@ -169,15 +170,16 @@ export default function WordQuiz() {
     const pool = allLabels.filter((l) => l !== currentWord)
     const distractors = shuffled(pool).slice(0, 3)
     setChoices(shuffled([...distractors, currentWord]))
-    setSelectedChoice(null)
+    setWrongChoices([])
     setChoiceFeedback(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roundIndex, currentWord])
 
   const handleChoiceClick = (choice: string) => {
     if (!currentWord || choiceFeedback === 'correct' || roundSolved[roundIndex]) return
-    setSelectedChoice(choice)
+    if (wrongChoices.includes(choice)) return
     const matched = choice === currentWord
+    if (!matched) setWrongChoices((prev) => [...prev, choice])
     setChoiceFeedback(matched ? 'correct' : 'incorrect')
     recordQuizResult(matched)
     if (matched) {
@@ -206,6 +208,10 @@ export default function WordQuiz() {
     )
   }
 
+  if (failed) {
+    return <GameShell title="맞춤형 단어 퀴즈" board={<LoadFailed onRetry={retry} />} camera={<></>} />
+  }
+
   if (allLabels.length === 0) {
     return (
       <GameShell
@@ -227,7 +233,11 @@ export default function WordQuiz() {
               {solvedCount} / {sessionWords.length}
             </ResultScore>
             <p style={{ color: '#6B7290', fontSize: 13 }}>
-              {usedWordList ? '내 단어장에서 낸 문제였어요.' : '단어장이 비어 있어 전체 단어 중에서 냈어요.'}
+              {ownCount >= QUIZ_ROUNDS
+                ? '내 단어장과 배운 단어에서 낸 문제였어요.'
+                : ownCount > 0
+                  ? `내 단어장·배운 단어 ${ownCount}개와 새 단어 ${sessionWords.length - ownCount}개로 냈어요.`
+                  : '단어장과 배운 단어가 아직 없어 전체 단어 중에서 냈어요.'}
             </p>
             <ResultDots>
               {roundSolved.map((solved, i) => (
@@ -252,7 +262,13 @@ export default function WordQuiz() {
       }
       board={
         <div>
-          <SourceNote>{usedWordList ? '📖 내 단어장에서 출제' : '🎲 전체 단어 중 무작위 출제'}</SourceNote>
+          <SourceNote>
+            {ownCount >= QUIZ_ROUNDS
+              ? '📖 단어장 · 배운 단어에서 출제'
+              : ownCount > 0
+                ? '📖 단어장 · 배운 단어 + 🎲 새 단어'
+                : '🎲 전체 단어 중 무작위 출제'}
+          </SourceNote>
           {animationSignId ? (
             <SignAnimationPlayer signId={animationSignId} label="?" />
           ) : hasReference && targets[0] ? (
@@ -269,16 +285,17 @@ export default function WordQuiz() {
           <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
           <ChoiceGrid>
             {choices.map((choice) => {
-              const isCorrectAnswer = choice === currentWord
-              const isSelected = choice === selectedChoice
+              const isWrongPick = wrongChoices.includes(choice)
+              // The right answer is only revealed once the learner actually
+              // picks it — a wrong pick must not hand it over.
               const state: 'idle' | 'correct' | 'wrong' =
-                choiceFeedback && isCorrectAnswer ? 'correct' : choiceFeedback === 'incorrect' && isSelected ? 'wrong' : 'idle'
+                choiceFeedback === 'correct' && choice === currentWord ? 'correct' : isWrongPick ? 'wrong' : 'idle'
               return (
                 <ChoiceButton
                   key={choice}
                   type="button"
                   $state={state}
-                  disabled={choiceFeedback === 'correct'}
+                  disabled={choiceFeedback === 'correct' || isWrongPick}
                   onClick={() => handleChoiceClick(choice)}
                 >
                   {choice}

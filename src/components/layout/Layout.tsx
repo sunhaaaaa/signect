@@ -1,3 +1,4 @@
+import { Suspense, useEffect } from 'react'
 import styled from 'styled-components'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
@@ -23,9 +24,41 @@ const Main = styled.main<{ $flush: boolean }>`
   }
 `
 
+const DEFAULT_TITLE = 'Signect · 게임처럼 배우는 수어'
+const ROUTE_TITLES: [prefix: string, title: string][] = [
+  ['/games/sign-sudoku', '지숫자 스도쿠'],
+  ['/games/sign-kkoddle', '수어 꼬들'],
+  ['/games/word-quiz', '맞춤형 단어 퀴즈'],
+  ['/games', '게임'],
+  ['/dictionary', '수어사전'],
+  ['/learn', '학습하기'],
+  ['/lesson', '레슨'],
+  ['/path', '레벨 경로'],
+  ['/mypage', '마이페이지'],
+  ['/login', '로그인'],
+]
+
+function titleFor(pathname: string) {
+  const hit = ROUTE_TITLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))
+  return hit ? `${hit[1]} · Signect` : DEFAULT_TITLE
+}
+
+const PageFallback = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40vh;
+  color: ${({ theme }) => theme.colors.textMuted};
+  font-size: ${({ theme }) => theme.fontSize.body};
+`
+
 export function Layout() {
   const location = useLocation()
   const isHome = location.pathname === '/'
+
+  useEffect(() => {
+    document.title = titleFor(location.pathname)
+  }, [location.pathname])
 
   return (
     <Shell>
@@ -35,7 +68,9 @@ export function Layout() {
             fallback after the user navigates elsewhere — remounts the
             boundary (clearing hasError) on every route change. */}
         <ErrorBoundary key={location.pathname}>
-          <Outlet />
+          <Suspense fallback={<PageFallback role="status">불러오는 중이에요…</PageFallback>}>
+            <Outlet />
+          </Suspense>
         </ErrorBoundary>
       </Main>
     </Shell>

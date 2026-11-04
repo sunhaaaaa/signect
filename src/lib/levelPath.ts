@@ -1,6 +1,7 @@
 import type { SignReference } from '../types/sign'
 import type { ProgressData } from './progressStore'
 import { NUMBER_CURRICULUM, LETTER_CURRICULUM } from '../data/curriculum'
+import { koCollator } from './collator'
 
 // Duolingo-style continuous lesson path. Every practiceable item (지숫자 +
 // 지문자 + every word) is flattened into ONE long, deterministic order and
@@ -67,7 +68,7 @@ function orderedTopics(presentTopics: Set<string>): string[] {
   const ordered = TOPIC_ORDER.filter((t) => presentTopics.has(t))
   const rest = Array.from(presentTopics)
     .filter((t) => !TOPIC_ORDER.includes(t))
-    .sort((a, b) => a.localeCompare(b, 'ko'))
+    .sort(koCollator.compare)
   return [...ordered, ...rest]
 }
 
@@ -106,7 +107,7 @@ function flattenAllItems(references: SignReference[]): FlatItem[] {
     topicWords.get(topic)!.push(label)
   }
   for (const topic of orderedTopics(new Set(topicWords.keys()))) {
-    const labels = (topicWords.get(topic) ?? []).sort((a, b) => a.localeCompare(b, 'ko'))
+    const labels = (topicWords.get(topic) ?? []).sort(koCollator.compare)
     for (const label of labels) items.push({ category: 'word', label, topic })
   }
 

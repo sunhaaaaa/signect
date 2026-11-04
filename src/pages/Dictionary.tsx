@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
 import { useSearchParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
+import { LoadFailed } from '../components/ui/LoadFailed'
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { useSignReferences } from '../hooks/useSignReferences'
+import { searchLabels } from '../lib/search'
 import { PixelGlyph, topicGlyphKind } from '../components/brand/PixelTopicIcon'
+import { koCollator } from '../lib/collator'
 
 const MAX_RESULTS = 60
 
@@ -243,7 +246,7 @@ const PreviewPane = styled.div<{ $split: boolean }>`
 `
 
 export default function Dictionary() {
-  const { references, isLoading } = useSignReferences()
+  const { references, isLoading, failed, retry } = useSignReferences()
   const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
   const [topic, setTopic] = useState('all')
@@ -300,17 +303,14 @@ export default function Dictionary() {
   }, [labelTopic])
 
   const allLabels = useMemo(
-    () => Array.from(labelTopic.keys()).sort((a, b) => a.localeCompare(b, 'ko')),
+    () => Array.from(labelTopic.keys()).sort(koCollator.compare),
     [labelTopic],
   )
 
   const filtered = useMemo(() => {
-    const q = query.trim()
-    return allLabels.filter((label) => {
-      if (topic !== 'all' && labelTopic.get(label) !== topic) return false
-      if (q && !label.includes(q)) return false
-      return true
-    })
+    const inTopic = topic === 'all' ? allLabels : allLabels.filter((label) => labelTopic.get(label) === topic)
+    // Exact and prefix matches first, and a consonant-only query ("ㄱㅈ") matches by 초성.
+    return searchLabels(inTopic, query)
   }, [allLabels, labelTopic, topic, query])
 
   const visible = filtered.slice(0, MAX_RESULTS)
@@ -332,22 +332,25 @@ export default function Dictionary() {
       <SplitLayout $split={isSplit}>
         <BrowsePane>
           <SearchInput
-            type="text"
-            placeholder="단어를 입력하세요 (예: 가족, 감사)"
+            type="search"
+            aria-label="수어 단어 검색"
+            enterKeyHint="search"
+            autoComplete="off"
+            placeholder="단어나 초성을 입력하세요 (예: 가족, ㄱㅈ)"
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
             autoFocus={!!searchParams.get('q')}
           />
 
           <ChipRow>
-            <Chip $active={topic === 'all'} onClick={() => setTopic('all')}>
+            <Chip $active={topic === 'all'} aria-pressed={topic === 'all'} onClick={() => setTopic('all')}>
               <ChipIcon>
                 <PixelGlyph kind={topicGlyphKind('전체')} />
               </ChipIcon>
               전체
             </Chip>
             {topics.map((t) => (
-              <Chip key={t} $active={topic === t} onClick={() => setTopic(t)}>
+              <Chip key={t} $active={topic === t} aria-pressed={topic === t} onClick={() => setTopic(t)}>
                 <ChipIcon>
                   <PixelGlyph kind={topicGlyphKind(t)} />
                 </ChipIcon>
@@ -358,6 +361,8 @@ export default function Dictionary() {
 
           {isLoading ? (
             <Placeholder>단어 데이터를 불러오는 중...</Placeholder>
+          ) : failed ? (
+            <LoadFailed onRetry={retry} />
           ) : filtered.length === 0 ? (
             <EmptyState role="status">
               <EmptyTitle>

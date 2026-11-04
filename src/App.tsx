@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from 'styled-components'
 import { theme } from './styles/theme'
@@ -5,18 +6,21 @@ import { GlobalStyle } from './styles/GlobalStyle'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Layout } from './components/layout/Layout'
 import Home from './pages/Home'
-import Login from './pages/Login'
-import Dictionary from './pages/Dictionary'
-import Learn from './pages/Learn'
-import Path from './pages/Path'
-import Lesson from './pages/Lesson'
-import MyPage from './pages/MyPage'
-import GamesHome from './pages/games/GamesHome'
-import SignSudoku from './pages/games/SignSudoku'
-import SignKkoddle from './pages/games/SignKkoddle'
-import WordQuiz from './pages/games/WordQuiz'
-import CaptureReference from './pages/dev/CaptureReference'
 import NotFound from './pages/NotFound'
+
+// Every page except Home loads on demand: the first visit only downloads what
+// it shows instead of the whole app (MediaPipe glue, Firebase, all games).
+const Login = lazy(() => import('./pages/Login'))
+const Dictionary = lazy(() => import('./pages/Dictionary'))
+const Learn = lazy(() => import('./pages/Learn'))
+const Path = lazy(() => import('./pages/Path'))
+const Lesson = lazy(() => import('./pages/Lesson'))
+const MyPage = lazy(() => import('./pages/MyPage'))
+const GamesHome = lazy(() => import('./pages/games/GamesHome'))
+const SignSudoku = lazy(() => import('./pages/games/SignSudoku'))
+const SignKkoddle = lazy(() => import('./pages/games/SignKkoddle'))
+const WordQuiz = lazy(() => import('./pages/games/WordQuiz'))
+const CaptureReference = lazy(() => import('./pages/dev/CaptureReference'))
 
 // Plain HTML/inline styles, no styled-components or router dependency —
 // this is the last-resort fallback if something below ThemeProvider or

@@ -37,10 +37,9 @@ export function pickWordForSeed(words: string[], seed: string): string {
 
 export function pickRandomWord(words: string[], exclude?: string): string {
   if (words.length === 0) return ''
-  if (words.length === 1) return words[0]
-  let word = words[Math.floor(Math.random() * words.length)]
-  while (word === exclude) {
-    word = words[Math.floor(Math.random() * words.length)]
-  }
-  return word
+  // Filtering (instead of re-rolling until different) cannot loop forever when
+  // every entry equals `exclude`.
+  const candidates = exclude === undefined ? words : words.filter((word) => word !== exclude)
+  if (candidates.length === 0) return words[0]
+  return candidates[Math.floor(Math.random() * candidates.length)]
 }

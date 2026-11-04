@@ -21,6 +21,9 @@
  *      points marked [-1,-1]) is written to public/data/animations/<seqId>.json
  *      for looped skeleton playback.
  *
+ * PIPELINE: this script -> `npm run data:refine` -> recover-missing-word-references.mjs
+ * -> `npm run data:slim` (shrinks the file the app downloads; see that script).
+ *
  * RUN scripts/refine-word-references.mjs AFTER this script (`npm run data:refine`).
  * Step 4 above picks the hand with more valid frames and breaks ties toward
  * the left hand; OpenPose marks both hands valid almost every frame, so the

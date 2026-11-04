@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import styled, { keyframes } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/Button'
 import { PixelMascot } from '../components/brand/PixelMascot'
 import { PixelGlyph, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 import { useSignReferences } from '../hooks/useSignReferences'
-import { loadProgress, computeStreak, type ProgressData } from '../lib/progressStore'
+import { computeStreak } from '../lib/progressStore'
 import { buildLevelPath } from '../lib/levelPath'
 import { resolveEquippedItems } from '../lib/mascotItems'
+import { useProgress } from '../hooks/useProgress'
+import type { SignReference } from '../types/sign'
 
 // Single breakpoint for the whole page's desktop-vs-mobile layout switch —
 // Signect's primary users are laptop/desktop (mobile is secondary), so the
@@ -551,16 +553,30 @@ const StreakLink = styled.button`
   }
 `
 
-const QUICK_START_ITEMS = [
-  { tab: 'number', label: '지숫자', caption: '0부터 9까지 10개', tone: 'primary' as const },
-  { tab: 'letter', label: '지문자', caption: '자음·모음 24개', tone: 'accent' as const },
-  { tab: 'word', label: '단어', caption: '18개 주제 · 2,813개 단어', tone: 'gold' as const },
-]
+function wordCaption(references: SignReference[]): string {
+  const words = new Set<string>()
+  const topics = new Set<string>()
+  for (const r of references) {
+    if (r.category !== 'word') continue
+    words.add(r.label)
+    if (r.topic) topics.add(r.topic)
+  }
+  // Until the word data has loaded there is nothing honest to count.
+  return words.size === 0 ? '주제별 수어 단어' : `${topics.size}개 주제 · ${words.size.toLocaleString()}개 단어`
+}
 
 export default function Home() {
   const navigate = useNavigate()
   const { references } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
+  const quickStartItems = useMemo(
+    () => [
+      { tab: 'number', label: '지숫자', caption: '0부터 9까지 10개', tone: 'primary' as const },
+      { tab: 'letter', label: '지문자', caption: '자음·모음 24개', tone: 'accent' as const },
+      { tab: 'word', label: '단어', caption: wordCaption(references), tone: 'gold' as const },
+    ],
+    [references],
+  )
+  const [progress] = useProgress()
   const [searchQuery, setSearchQuery] = useState('')
 
   const handleSearchSubmit = (e: FormEvent) => {
@@ -568,10 +584,6 @@ export default function Home() {
     const q = searchQuery.trim()
     navigate(q ? `/dictionary?q=${encodeURIComponent(q)}` : '/dictionary')
   }
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
 
   const level = useMemo(
     () => (progress ? buildLevelPath(references, progress).level : 0),
@@ -605,7 +617,10 @@ export default function Home() {
           <SearchForm onSubmit={handleSearchSubmit}>
             <SearchIcon />
             <SearchInput
-              type="text"
+              type="search"
+              aria-label="수어 단어 검색"
+              enterKeyHint="search"
+              autoComplete="off"
               placeholder="궁금한 단어를 검색하세요!"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -625,7 +640,7 @@ export default function Home() {
       <QuickStartSection>
         <QuickStartTitle>바로 시작하기</QuickStartTitle>
         <QuickStartGrid>
-          {QUICK_START_ITEMS.map((item) => (
+          {quickStartItems.map((item) => (
             <QuickStartCard key={item.tab} onClick={() => navigate(`/learn?tab=${item.tab}`)}>
               <QuickStartIcon $tone={item.tone}>
                 <PixelGlyph kind={topicGlyphKind(`intro:${item.tab}`)} />

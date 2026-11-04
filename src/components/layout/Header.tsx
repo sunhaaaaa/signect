@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import styled from 'styled-components'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { Logo as BrandLogo } from '../brand/Logo'
 import { useSignReferences } from '../../hooks/useSignReferences'
-import { loadProgress, type ProgressData } from '../../lib/progressStore'
 import { buildLevelPath } from '../../lib/levelPath'
 import { resolveEquippedItems } from '../../lib/mascotItems'
+import { useProgress } from '../../hooks/useProgress'
 
 const Bar = styled.header`
   display: flex;
@@ -100,13 +100,9 @@ const NavItem = styled(NavLink)`
 
 export function Header() {
   const { references } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
+  const [progress] = useProgress()
   const navigate = useNavigate()
   const location = useLocation()
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
 
   const level = useMemo(
     () => (progress ? buildLevelPath(references, progress).level : 0),

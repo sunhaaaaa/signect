@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import styled, { css } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
-import { loadProgress, type ProgressData } from '../lib/progressStore'
+import { useProgress } from '../hooks/useProgress'
 
 const StatCard = styled.div`
   display: flex;
@@ -161,15 +161,11 @@ export default function Path() {
   const navigate = useNavigate()
   const { user, isLoading: isAuthLoading } = useAuth()
   const { references, isLoading: isReferencesLoading } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
+  const [progress] = useProgress()
 
   useEffect(() => {
     if (!isAuthLoading && !user) navigate('/login', { replace: true })
   }, [isAuthLoading, user, navigate])
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
 
   const levelPath = useMemo(
     () => (progress ? buildLevelPath(references, progress) : null),

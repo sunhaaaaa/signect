@@ -1,7 +1,8 @@
-// Client-side learning-progress tracker. No backend yet (Firebase Auth /
-// Firestore are intentionally out of scope for now) — everything here reads
-// and writes a single localStorage record, per-browser. This is what makes
-// MyPage/GamesHome show real numbers instead of hardcoded placeholders.
+// Client-side learning-progress tracker. Everything here reads and writes a
+// single localStorage record, per-browser, so guests keep their progress. A
+// signed-in learner's record is also mirrored to Firestore and merged across
+// devices by lib/progressSync.ts, which uses mergeProgress / replaceProgress /
+// onProgressChange below.
 const STORAGE_KEY = 'signect:progress:v1'
 
 export interface MasteredEntry {
@@ -68,11 +69,74 @@ export function loadProgress(): ProgressData {
   }
 }
 
+const listeners = new Set<() => void>()
+
+/** Calls `listener` after every local save. Returns an unsubscribe function. */
+export function onProgressChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 function save(data: ProgressData) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
   } catch {
     // private browsing / quota exceeded — progress just won't persist this session
+  }
+  listeners.forEach((listener) => listener())
+}
+
+/** Overwrites the local record (used after merging in progress from another device). */
+export function replaceProgress(data: ProgressData): void {
+  save(data)
+}
+
+/** Fills any field a stored/remote record is missing, so older or partial data is safe to use. */
+export function normalizeProgress(raw: Partial<ProgressData> | null | undefined): ProgressData {
+  return { ...emptyProgress(), ...(raw ?? {}) }
+}
+
+const unionSorted = (a: string[], b: string[]) => Array.from(new Set([...a, ...b])).sort()
+
+function maxByKey(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...a }
+  for (const [key, value] of Object.entries(b)) out[key] = Math.max(out[key] ?? 0, value)
+  return out
+}
+
+/**
+ * Combines progress from two devices without losing either side's work: sets
+ * are unioned (an item mastered on either device stays mastered, with its
+ * earliest date), per-day / per-week numbers and counters take the larger value
+ * (re-syncing the same data can therefore never double count), and the local
+ * mascot choice wins over the remote one.
+ */
+export function mergeProgress(local: ProgressData, remote: ProgressData): ProgressData {
+  const mastered = new Map<string, MasteredEntry>()
+  for (const entry of [...remote.mastered, ...local.mastered]) {
+    const seen = mastered.get(entry.key)
+    if (!seen || entry.date < seen.date) mastered.set(entry.key, entry)
+  }
+  const wordList = new Map<string, WordListEntry>()
+  for (const entry of [...remote.wordList, ...local.wordList]) {
+    const seen = wordList.get(entry.label)
+    if (!seen || entry.addedAt < seen.addedAt) wordList.set(entry.label, entry)
+  }
+  const quizAttempts = Math.max(local.quizAttempts, remote.quizAttempts)
+  const equipped = { ...remote.equippedMascotItems, ...local.equippedMascotItems }
+
+  return {
+    mastered: Array.from(mastered.values()),
+    activeDates: unionSorted(local.activeDates, remote.activeDates),
+    studyMsByDate: maxByKey(local.studyMsByDate, remote.studyMsByDate),
+    wordList: Array.from(wordList.values()),
+    quizAttempts,
+    quizCorrect: Math.min(Math.max(local.quizCorrect, remote.quizCorrect), quizAttempts),
+    sudokuClears: Math.max(local.sudokuClears, remote.sudokuClears),
+    kkoddleWins: Math.max(local.kkoddleWins, remote.kkoddleWins),
+    gameClearDates: unionSorted(local.gameClearDates, remote.gameClearDates),
+    ...(Object.keys(equipped).length > 0 ? { equippedMascotItems: equipped } : {}),
+    pointsByWeek: maxByKey(local.pointsByWeek, remote.pointsByWeek),
   }
 }
 
@@ -139,6 +203,12 @@ export function toggleWordListEntry(label: string): { data: ProgressData; added:
 
 export function isInWordList(label: string, data: ProgressData = loadProgress()): boolean {
   return data.wordList.some((w) => w.label === label)
+}
+
+/** Labels of every word the learner has mastered (in a lesson or in 학습하기), in the order they were learned. */
+export function masteredWordLabels(data: ProgressData): string[] {
+  const prefix = 'word:'
+  return data.mastered.filter((m) => m.key.startsWith(prefix)).map((m) => m.key.slice(prefix.length))
 }
 
 export function recordQuizResult(correct: boolean): ProgressData {

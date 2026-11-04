@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
 import { writeWeeklyScore, fetchWeeklyLeaderboard, type LeaderboardEntry } from '../lib/leaderboard'
+import { useProgress } from '../hooks/useProgress'
 import {
   MASCOT_SLOTS,
   itemsForSlot,
@@ -16,7 +17,6 @@ import {
   type MascotSlot,
 } from '../lib/mascotItems'
 import {
-  loadProgress,
   computeStreak,
   masteredCount,
   totalStudyMs,
@@ -25,7 +25,6 @@ import {
   weeklyPoints,
   currentWeekRange,
   setEquippedMascotItem,
-  type ProgressData,
 } from '../lib/progressStore'
 
 // Signect's primary users are laptop/desktop, not phones — this page's
@@ -462,7 +461,7 @@ function formatRelativeDate(dateStr: string): string {
 export default function MyPage() {
   const navigate = useNavigate()
   const { user, isLoading: isAuthLoading, signOutUser } = useAuth()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
+  const [progress, setProgress] = useProgress()
   const [showCustomize, setShowCustomize] = useState(false)
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | 'loading' | 'error'>('loading')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
@@ -472,10 +471,6 @@ export default function MyPage() {
   useEffect(() => {
     if (!isAuthLoading && !user) navigate('/login', { replace: true })
   }, [isAuthLoading, user, navigate])
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
 
   const handleLogout = async () => {
     if (isLoggingOut) return
