@@ -1,4 +1,4 @@
-import { cosineSimilarity, mirrorSequence, similarityToScore } from './handVector'
+import { PASS_SCORE, centerVector, cosineSimilarity, mirrorSequence, wordSimilarityToScore } from './handVector'
 
 // Below this frame-to-frame shape change, a frame counts as "not really
 // moving yet/anymore" for trimming purposes — same order of magnitude as
@@ -49,6 +49,16 @@ export function trimToMotion(sequence: number[][]): number[][] {
   return trimmed.length >= MIN_TRIMMED_LENGTH ? trimmed : sequence
 }
 
+/** Centered and scaled to unit length; a degenerate (all-equal) frame becomes all zeros, i.e. similarity 0. */
+function centeredUnit(frame: number[]): number[] {
+  const centered = centerVector(frame)
+  let norm = 0
+  for (const v of centered) norm += v * v
+  if (norm === 0) return centered
+  const inv = 1 / Math.sqrt(norm)
+  return centered.map((v) => v * inv)
+}
+
 /**
  * Dynamic Time Warping between two sequences of hand vectors. Unlike a
  * single averaged vector, this compares the actual motion path — needed for
@@ -56,12 +66,22 @@ export function trimToMotion(sequence: number[][]): number[][] {
  * the meaning. Sequences don't need to be the same length or speed; DTW
  * finds the best alignment between them.
  */
-export function dtwAlignedSimilarity(seqA: number[][], seqB: number[][]): number {
-  const n = seqA.length
-  const m = seqB.length
+export function dtwAlignedSimilarity(rawA: number[][], rawB: number[][]): number {
+  const n = rawA.length
+  const m = rawB.length
   if (n === 0 || m === 0) return 0
 
-  const cost = (a: number[], b: number[]) => 1 - cosineSimilarity(a, b)
+  // Frames are compared as centered unit vectors (see centerVector for why
+  // plain wrist-relative cosine can't tell different hand shapes apart), so
+  // the per-frame cost is just 1 - dot product. Normalised once up front
+  // instead of inside the n*m loop.
+  const seqA = rawA.map(centeredUnit)
+  const seqB = rawB.map(centeredUnit)
+  const cost = (a: number[], b: number[]) => {
+    let dot = 0
+    for (let i = 0; i < a.length; i++) dot += a[i] * b[i]
+    return 1 - dot
+  }
 
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(Infinity))
   // Tracks the actual number of steps taken to reach dp[i][j], since the
@@ -94,22 +114,24 @@ export function dtwAlignedSimilarity(seqA: number[][], seqB: number[][]): number
 }
 
 /**
- * Maps a DTW-aligned average similarity to the same 0-100 score used
- * elsewhere. Checks seqB's mirror image too and keeps whichever aligns
+ * Maps a DTW-aligned average similarity to a calibrated 0-100 score (see
+ * WORD_SCORE_CURVE). Checks seqB's mirror image too and keeps whichever aligns
  * better, so left/right-handed signers score the same.
  */
 export function dtwScore(seqA: number[][], seqB: number[][]): number {
   const direct = dtwAlignedSimilarity(seqA, seqB)
   const mirrored = dtwAlignedSimilarity(seqA, mirrorSequence(seqB))
-  return similarityToScore(Math.max(direct, mirrored))
+  return wordSimilarityToScore(Math.max(direct, mirrored))
 }
 
 /**
- * Word-verification pass mark, tuned on the realistic cross-signer benchmark
- * (scripts/eval-realistic.mjs): with the active-hand reference data it keeps
- * ~86% of correct attempts while letting ~19% of wrong words through.
+ * Word-verification pass mark. On the cross-signer benchmark (150 words, the
+ * app's own scoring code) this accepts ~89% of correct attempts and ~5% of
+ * wrong words; the old raw-cosine score at its best pass mark accepted a
+ * similar share of correct attempts but ~17% of wrong ones. A wrong word's
+ * median score is now ~30 instead of ~86.
  */
-export const WORD_MATCH_THRESHOLD = 93
+export const WORD_MATCH_THRESHOLD = PASS_SCORE
 
 // Same cut the build script uses to call a reference "healthy" (it actually moves).
 const HEALTHY_MOTION = 0.001

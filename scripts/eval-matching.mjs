@@ -116,9 +116,24 @@ for (const w of pick) {
 const meanVec = sumVec.map((x) => x / sumN)
 
 // --- scoring variants ---------------------------------------------------
+// The app scores frames as centered cosine (src/lib/handVector.ts centerVector): plain wrist-relative
+// cosine rates unrelated hands 0.5-0.9. LEGACY_COS=1 reproduces the old plain-cosine benchmark.
+const LEGACY_COS = process.env.LEGACY_COS === '1'
+const ownCenter = (v) => {
+  let mx = 0
+  let my = 0
+  for (let i = 0; i < 42; i += 2) {
+    mx += v[i]
+    my += v[i + 1]
+  }
+  mx /= 21
+  my /= 21
+  return v.map((x, i) => (i >= 42 ? x : i % 2 === 0 ? x - mx : x - my))
+}
 function dtwSim(a, b, { center = null, band = null, delta = 0, lambda = 0, tscale = 3 } = {}) {
   const prep = (s) => {
     let out = center ? s.map((v) => v.map((x, i) => (i < 42 ? x - center[i] : x))) : s
+    if (!LEGACY_COS) out = out.map(ownCenter)
     if (delta > 0) {
       out = out.map((v, t) => {
         const prev = out[Math.max(0, t - 1)]
@@ -173,7 +188,21 @@ function score(query, ref, opts, trimBoth) {
   return Math.max(dtwSim(q, r, opts), dtwSim(q, mirrorS(r), opts))
 }
 
-const toScore = (sim) => Math.round(((Math.min(1, Math.max(-1, sim)) + 1) / 2) * 100)
+// Same anchors as WORD_SCORE_CURVE in src/lib/handVector.ts; LEGACY_COS=1 keeps the old (cos+1)/2 mapping.
+const CURVE = [[0.3, 0], [0.55, 30], [0.82, 80], [0.94, 92], [1, 100]]
+const toScore = (sim) => {
+  if (LEGACY_COS) return Math.round(((Math.min(1, Math.max(-1, sim)) + 1) / 2) * 100)
+  if (!(sim > CURVE[0][0])) return 0
+  for (let i = 1; i < CURVE.length; i++) {
+    if (sim <= CURVE[i][0]) {
+      const [x0, y0] = CURVE[i - 1]
+      const [x1, y1] = CURVE[i]
+      return Math.round(y0 + ((sim - x0) / (x1 - x0)) * (y1 - y0))
+    }
+  }
+  return 100
+}
+const APP_THRESHOLD = LEGACY_COS ? 88 : 80
 
 // --- build trial list (fixed across variants) ---------------------------
 const trials = []
@@ -233,11 +262,11 @@ function evaluate(name, opts, trimBoth, subset) {
   const a = auc(pos, neg)
   const e = eer(pos, neg)
   const atApp = {
-    tpr: pos.filter((s) => toScore(s) >= 88).length / pos.length,
-    fpr: neg.filter((s) => toScore(s) >= 88).length / neg.length,
+    tpr: pos.filter((s) => toScore(s) >= APP_THRESHOLD).length / pos.length,
+    fpr: neg.filter((s) => toScore(s) >= APP_THRESHOLD).length / neg.length,
   }
   console.log(
-    `${name.padEnd(34)} AUC=${a.toFixed(4)} EER=${(e.eer * 100).toFixed(1)}% @sim>=${e.th.toFixed(3)} (score ${toScore(e.th)})  | at app thr 88: TPR=${(atApp.tpr * 100).toFixed(1)}% FPR=${(atApp.fpr * 100).toFixed(1)}%  (${pos.length}+/${neg.length}-, ${((Date.now() - t0) / 1000).toFixed(0)}s)`,
+    `${name.padEnd(34)} AUC=${a.toFixed(4)} EER=${(e.eer * 100).toFixed(1)}% @sim>=${e.th.toFixed(3)} (score ${toScore(e.th)})  | at app thr ${APP_THRESHOLD}: TPR=${(atApp.tpr * 100).toFixed(1)}% FPR=${(atApp.fpr * 100).toFixed(1)}%  (${pos.length}+/${neg.length}-, ${((Date.now() - t0) / 1000).toFixed(0)}s)`,
   )
   return { auc: a, eer: e.eer, th: e.th }
 }

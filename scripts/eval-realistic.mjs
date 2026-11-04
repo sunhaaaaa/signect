@@ -100,11 +100,15 @@ for (const w of usable) {
 }
 
 const sc = (q, r) => Math.max(dtwSim(q, r), dtwSim(q, mirrorS(r)))
+// SQUASH=H/W (e.g. 0.5625 for a 16:9 webcam, 0.75 for 4:3) simulates MediaPipe's
+// per-axis normalisation of the live hand; 1 = square pixels like the references.
+const SQUASH = Number(process.env.SQUASH ?? 1)
+const squash = (seq) => (SQUASH === 1 ? seq : seq.map((v) => v.map((x, i) => (i % 2 === 0 ? x * SQUASH : x))))
 function run(label, key, agg, byMotion = false) {
   const pos = []
   const neg = []
   for (const t of trials) {
-    const q = trim(D[t.w][t.s].q)
+    const q = trim(squash(D[t.w][t.s].q))
     const wr = t.pos ? t.w : t.w2
     let ids = t.refs
     if (byMotion) ids = [...ids].sort((a, b) => motionOf(D[wr][b][key]) - motionOf(D[wr][a][key]))
@@ -114,7 +118,7 @@ function run(label, key, agg, byMotion = false) {
   const a = auc(pos, neg)
   const e = eer(pos, neg)
   const at = (th) => `${((100 * pos.filter((x) => toScore(x) >= th).length) / pos.length).toFixed(0)}/${((100 * neg.filter((x) => toScore(x) >= th).length) / neg.length).toFixed(0)}`
-  console.log(`${label.padEnd(34)} AUC=${a.toFixed(3)} EER=${(e.eer * 100).toFixed(1)}%  TPR/FPR% @88=${at(88)} @90=${at(90)} @91=${at(91)} @92=${at(92)} @93=${at(93)} @94=${at(94)} @95=${at(95)}`)
+  console.log(`${label.padEnd(34)} AUC=${a.toFixed(3)} EER=${(e.eer * 100).toFixed(1)}%  TPR/FPR% @70=${at(70)} @75=${at(75)} @78=${at(78)} @80=${at(80)} @82=${at(82)} @85=${at(85)} @90=${at(90)}`)
 }
 console.log(`words=${usable.length} trials=${trials.length}`)
 const top1 = (s) => s[0]

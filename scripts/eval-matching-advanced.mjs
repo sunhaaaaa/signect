@@ -1,6 +1,6 @@
 // Second-stage experiments: multi-reference aggregation and cohort normalisation.
 // Run: ONLY='[]' node scripts/eval-matching-advanced.mjs [N]
-import { score, corpus, wordsWithData, auc, eer, rand, SIGNERS, MOTION_THRESHOLD, motionOf, meanVec, toScore } from './eval-matching.mjs'
+import { score, corpus, wordsWithData, auc, eer, rand, SIGNERS, MOTION_THRESHOLD, motionOf, toScore } from './eval-matching.mjs'
 
 const good = (seq) => motionOf(seq) >= MOTION_THRESHOLD
 const refsOf = (w, exclude) => SIGNERS.filter((s) => s !== exclude && corpus[w][s]).map((s) => corpus[w][s])
@@ -17,7 +17,6 @@ function cohortFor(w) {
   return out
 }
 
-const OPT = { center: meanVec }
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length
 const top2 = (xs) => mean([...xs].sort((a, b) => b - a).slice(0, 2))
 // Select refs by their precomputed motion value (what the app can do without
@@ -70,7 +69,7 @@ function run(name, v, subsetGood) {
   const a = auc(pos, neg)
   const e = eer(pos, neg)
   const at = (th) => `${(100 * pos.filter((x) => toScore(x) >= th).length / pos.length).toFixed(0)}/${(100 * neg.filter((x) => toScore(x) >= th).length / neg.length).toFixed(0)}`
-  console.log(`${name.padEnd(24)} ${subsetGood ? '[good]' : '[all ]'} AUC=${a.toFixed(4)} EER=${(e.eer * 100).toFixed(1)}%  TPR/FPR% @88=${at(88)} @90=${at(90)} @92=${at(92)} @94=${at(94)}`)
+  console.log(`${name.padEnd(24)} ${subsetGood ? '[good]' : '[all ]'} AUC=${a.toFixed(4)} EER=${(e.eer * 100).toFixed(1)}%  TPR/FPR% @70=${at(70)} @75=${at(75)} @80=${at(80)} @85=${at(85)}`)
 }
 
 for (const sub of [false, true]) {
