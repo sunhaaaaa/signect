@@ -20,8 +20,18 @@ export function fetchAnimation(baseId: string): Promise<AnimData | null> {
     animationCache.set(
       baseId,
       fetch(`/data/animations/${baseId}.json`)
-        .then((res) => (res.ok ? res.json() : null))
-        .catch(() => null),
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+        .catch(() => {
+          // Drop the cache entry rather than permanently caching a `null`
+          // result — a transient network blip or a word whose animation
+          // file genuinely hadn't landed yet (the reference dataset is
+          // actively growing) would otherwise "not found" that word for
+          // the rest of the session with no way to recover short of a full
+          // reload. This caller still resolves to null so it isn't left
+          // hanging; the next fetchAnimation(baseId) call just retries.
+          animationCache.delete(baseId)
+          return null
+        }),
     )
   }
   return animationCache.get(baseId)!
@@ -45,11 +55,13 @@ function handSpan(hand: Point[]): number {
  * Extracts a wrist-relative (x, y) vector sequence for whichever hand has
  * more valid frames — the same "active hand" a live single-hand recording
  * would produce, so the two are directly comparable via DTW. Each frame is
- * also divided by that frame's own hand span (wrist-to-middle-MCP distance)
- * — these points are raw AIHub studio-camera pixel coordinates, an entirely
- * different scale from a learner's own webcam, so without this the DTW
- * comparison in useMotionRecorder was comparing shapes at systematically
- * mismatched (and anisotropically distorted) scales.
+ * also divided by that frame's own hand span (wrist-to-middle-MCP
+ * distance), matching useMotionRecorder's normalizeLandmarksScaled — see
+ * that function's docstring for what this scaling does and doesn't fix
+ * (keeps frames internally consistent despite hand-distance drift within a
+ * clip; does not by itself correct AIHub's studio camera vs. a learner's
+ * webcam having different pixel scales, which cosine similarity already
+ * tolerates for the isotropic part anyway).
  */
 export function extractDominantHandSequence(data: AnimData): number[][] {
   let leftValid = 0

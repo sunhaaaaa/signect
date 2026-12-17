@@ -22,6 +22,15 @@ export function evaluateGuess(guessTokens: string[], targetTokens: string[]): Ti
   return result
 }
 
+/**
+ * The answer of the very first 수어 꼬들 game of a visit — always the same, so
+ * a first-time player (and anyone demoing the game) gets a known, solvable
+ * opener. It must decompose into exactly the board's 6 jamo (ㄱㅏㄴㅈㅏㅇ).
+ * It does NOT need a sign reference of its own: the board is filled with
+ * fingerspelled jamo, which have references.
+ */
+export const KKODDLE_FIRST_WORD = '간장'
+
 export function todayKey(): string {
   const d = new Date()
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
@@ -37,10 +46,9 @@ export function pickWordForSeed(words: string[], seed: string): string {
 
 export function pickRandomWord(words: string[], exclude?: string): string {
   if (words.length === 0) return ''
-  if (words.length === 1) return words[0]
-  let word = words[Math.floor(Math.random() * words.length)]
-  while (word === exclude) {
-    word = words[Math.floor(Math.random() * words.length)]
-  }
-  return word
+  // Filtering (instead of re-rolling until different) cannot loop forever when
+  // every entry equals `exclude`.
+  const candidates = exclude === undefined ? words : words.filter((word) => word !== exclude)
+  if (candidates.length === 0) return words[0]
+  return candidates[Math.floor(Math.random() * candidates.length)]
 }

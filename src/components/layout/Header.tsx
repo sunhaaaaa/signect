@@ -1,23 +1,25 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import styled from 'styled-components'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { PixelMascot } from '../brand/PixelMascot'
+import { Logo as BrandLogo } from '../brand/Logo'
 import { useSignReferences } from '../../hooks/useSignReferences'
-import { loadProgress, type ProgressData } from '../../lib/progressStore'
 import { buildLevelPath } from '../../lib/levelPath'
 import { resolveEquippedItems } from '../../lib/mascotItems'
+import { useProgress } from '../../hooks/useProgress'
 
 const Bar = styled.header`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 32px;
+  gap: ${({ theme }) => theme.space.md};
+  padding: 14px ${({ theme }) => theme.space.xl};
   background: ${({ theme }) => theme.colors.surface};
-  border-bottom: 4px solid ${({ theme }) => theme.colors.outline};
+  box-shadow: 0 2px 12px rgba(22, 22, 29, 0.05);
+  position: relative;
+  z-index: 5;
 
   @media (max-width: 480px) {
-    padding: 10px 16px;
+    padding: 10px ${({ theme }) => theme.space.md};
   }
 `
 
@@ -25,77 +27,82 @@ const BackNavButton = styled.button`
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: ${({ theme }) => theme.fontSize.title};
   font-weight: 900;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  background: ${({ theme }) => theme.colors.surface};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.bg};
   color: ${({ theme }) => theme.colors.text};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.9);
+  }
+
+  @media (max-width: 480px) {
+    width: 44px;
+    height: 44px;
   }
 `
 
-const Logo = styled(NavLink)`
+const LogoLink = styled(NavLink)`
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 16px;
-  color: ${({ theme }) => theme.colors.text};
-`
-
-const Mark = styled.span`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 `
 
 const Nav = styled.nav`
   display: flex;
-  gap: 8px;
+  gap: 4px;
 
   @media (max-width: 480px) {
-    gap: 4px;
+    gap: 2px;
   }
 `
 
 const NavItem = styled(NavLink)`
-  padding: 8px 12px;
+  padding: 9px 14px;
+  border-radius: ${({ theme }) => theme.radius.pill};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 12px;
+  font-size: ${({ theme }) => theme.fontSize.label};
+  font-weight: 700;
   white-space: nowrap;
   color: ${({ theme }) => theme.colors.textMuted};
-  border: 3px solid transparent;
+  transition: background 0.15s ease, color 0.15s ease;
 
   &.active {
-    color: ${({ theme }) => theme.colors.text};
-    background: ${({ theme }) => theme.colors.gold};
-    border-color: ${({ theme }) => theme.colors.outline};
+    color: #fff;
+    background: ${({ theme }) => theme.colors.primary};
   }
 
+  &:hover:not(.active) {
+    background: ${({ theme }) => theme.colors.bg};
+  }
+
+  display: inline-flex;
+  align-items: center;
+
   @media (max-width: 480px) {
-    padding: 6px 8px;
-    font-size: 11px;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+    padding: 0 8px;
+    font-size: ${({ theme }) => theme.fontSize.caption};
+  }
+
+  /* Back button + 5 links filled 390px exactly; 360px phones need slack. */
+  @media (max-width: 380px) {
+    padding: 0 5px;
   }
 `
 
 export function Header() {
   const { references } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
+  const [progress] = useProgress()
   const navigate = useNavigate()
   const location = useLocation()
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
 
   const level = useMemo(
     () => (progress ? buildLevelPath(references, progress).level : 0),
@@ -106,13 +113,21 @@ export function Header() {
   return (
     <Bar>
       {location.pathname === '/' ? (
-        <Logo to="/" aria-label="Signect">
-          <Mark>
-            <PixelMascot size={34} handColor={equippedColor} />
-          </Mark>
-        </Logo>
+        <LogoLink to="/" aria-label="Signect">
+          <BrandLogo iconSize={30} fontSize={18} handColor={equippedColor} hideWordmarkOnMobile />
+        </LogoLink>
       ) : (
-        <BackNavButton aria-label="뒤로가기" onClick={() => navigate(-1)}>
+        <BackNavButton
+          aria-label="뒤로가기"
+          onClick={() =>
+            // location.key is 'default' only for the entry the router mounted
+            // with — a fresh load/reload or a direct link, where there's no
+            // in-app history to go back to. navigate(-1) there would leave
+            // the site entirely (or land on a dead entry) instead of doing
+            // what a "back" button visually promises.
+            location.key === 'default' ? navigate('/') : navigate(-1)
+          }
+        >
           ←
         </BackNavButton>
       )}

@@ -9,16 +9,31 @@ let landmarkerPromise: Promise<HandLandmarker> | null = null
 
 export function loadHandLandmarker(): Promise<HandLandmarker> {
   if (!landmarkerPromise) {
-    landmarkerPromise = FilesetResolver.forVisionTasks(WASM_BASE).then((fileset) =>
-      HandLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-      }),
-    )
+    landmarkerPromise = FilesetResolver.forVisionTasks(WASM_BASE)
+      .then((fileset) =>
+        HandLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+        }),
+      )
+      .catch((err) => {
+        // Both steps pull from external hosts (jsdelivr for the WASM
+        // runtime, Google Cloud Storage for the model file) — a transient
+        // network blip here is plausible, and without this the rejected
+        // promise stays cached forever: every hand-tracking feature in the
+        // app (every lesson, every camera-input game) would be permanently
+        // broken for the rest of the session after one bad network moment,
+        // with no recovery short of a full reload. Clear the cache so the
+        // next loadHandLandmarker() call retries; this caller still sees
+        // the original rejection, so useHandTracking's existing modelError
+        // handling is unaffected.
+        landmarkerPromise = null
+        throw err
+      })
   }
   return landmarkerPromise
 }

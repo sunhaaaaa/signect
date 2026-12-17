@@ -75,7 +75,8 @@ function drawGroup(
 
 const Box = styled.div`
   position: relative;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #0d1020;
   overflow: hidden;
@@ -84,18 +85,22 @@ const Box = styled.div`
   justify-content: center;
 `
 
+// height-driven auto width (not a full absolute stretch) so the canvas's
+// fixed 480x360 drawing keeps its own proportions and just gets centered/
+// cropped by Box's overflow:hidden — Box's own aspect ratio now comes from
+// whatever height PracticeStage gives it, not a fixed 4:3, so a stretch-fill
+// canvas would otherwise distort the skeleton.
 const Canvas = styled.canvas`
-  position: absolute;
-  inset: 0;
-  width: 100%;
+  width: auto;
   height: 100%;
+  max-width: 100%;
   transform: scaleX(-1);
 `
 
 const Placeholder = styled.p`
   color: #9aa0c3;
-  font-size: 15px;
-  padding: 0 20px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  padding: 0 ${({ theme }) => theme.space.md};
   text-align: center;
 `
 
@@ -104,13 +109,24 @@ const PlayButton = styled.button`
   bottom: 10px;
   right: 10px;
   z-index: 2;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   color: white;
   border: none;
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 14px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: ${({ theme }) => theme.fontSize.label};
   font-weight: 700;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s ease;
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+
+  &:active {
+    transform: scale(0.94);
+    background: rgba(255, 255, 255, 0.26);
+  }
 `
 
 /** Plays back a recorded sign as a looping skeleton animation — the dataset has no raw video. */
@@ -138,7 +154,18 @@ export function SignAnimationPlayer({ signId, label }: { signId: string; label: 
         setStatus('empty')
         return
       }
-      transformRef.current = computeTransform(result.frames)
+      // computeTransform returns null when every point across every frame is
+      // invalid (all-negative pose/hand coords) — a real AIHub data-quality
+      // gap, not just an empty-array case. Without this check, status still
+      // became 'ready': the canvas showed and the pause button worked, but
+      // the draw loop never started (no transform to draw with), so the
+      // learner saw a blank black box with no explanation.
+      const transform = computeTransform(result.frames)
+      if (!transform) {
+        setStatus('empty')
+        return
+      }
+      transformRef.current = transform
       setData(result)
       setStatus('ready')
     })
@@ -184,7 +211,7 @@ export function SignAnimationPlayer({ signId, label }: { signId: string; label: 
     <Box>
       {status === 'loading' && <Placeholder>"{label}" 시범 동작을 불러오는 중...</Placeholder>}
       {status === 'empty' && <Placeholder>이 단어의 시범 동작이 아직 없습니다.</Placeholder>}
-      <Canvas ref={canvasRef} style={{ display: status === 'ready' ? 'block' : 'none' }} />
+      <Canvas ref={canvasRef} role="img" aria-label={`"${label}" 수어 시범 동작`} style={{ display: status === 'ready' ? 'block' : 'none' }} />
       {status === 'ready' && (
         <PlayButton onClick={() => setIsPlaying((p) => !p)}>{isPlaying ? '일시정지' : '재생'}</PlayButton>
       )}

@@ -1,134 +1,257 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import styled, { keyframes } from 'styled-components'
-import { useNavigate } from 'react-router-dom'
-import { Button } from '../components/ui/Button'
-import { PixelMascot } from '../components/brand/PixelMascot'
-import { PixelCloud, PixelCoin, PixelBush, PixelFlower, PixelTree } from '../components/brand/PixelDecor'
-import { useSignReferences } from '../hooks/useSignReferences'
-import { loadProgress, type ProgressData } from '../lib/progressStore'
-import { buildLevelPath } from '../lib/levelPath'
-import { resolveEquippedItems, resolvedToMascotProps } from '../lib/mascotItems'
+import { useMemo, useState, type FormEvent } from "react";
+import styled, { keyframes } from "styled-components";
+import { useNavigate } from "react-router-dom";
+import { Button } from "../components/ui/Button";
+import { PixelMascot } from "../components/brand/PixelMascot";
+import { PixelGlyph, topicGlyphKind } from "../components/brand/PixelTopicIcon";
+import { useSignReferences } from "../hooks/useSignReferences";
+import { computeStreak } from "../lib/progressStore";
+import { buildLevelPath } from "../lib/levelPath";
+import { resolveEquippedItems } from "../lib/mascotItems";
+import { useProgress } from "../hooks/useProgress";
+import type { SignReference } from "../types/sign";
 
-const blink = keyframes`
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-`
+// Single breakpoint for the whole page's desktop-vs-mobile layout switch —
+// Signect's primary users are laptop/desktop (mobile is secondary), so the
+// unprefixed styles below are the desktop composition and this media query
+// is what narrows it down for mobile, not the other way around.
+const DESKTOP_BP = "900px";
 
-const float = keyframes`
+const floaty = keyframes`
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(-3deg); }
+`;
+
+const shimmer = keyframes`
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.3); opacity: 0.7; }
+`;
+
+const drift = keyframes`
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-`
+  50% { transform: translateY(-14px); }
+`;
 
-const walkBob = keyframes`
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-`
+// Matches theme.shadow.glowPrimary's rgba values — keyframes don't receive
+// styled-components props/theme the way a component's own css block does,
+// so this stays a literal rather than a theme lookup.
+const pulseGlow = keyframes`
+  0%, 100% { box-shadow: 0 10px 24px rgba(46, 155, 255, 0.35), 0 0 0 0 rgba(46, 155, 255, 0.35); }
+  50% { box-shadow: 0 10px 28px rgba(46, 155, 255, 0.45), 0 0 0 10px rgba(46, 155, 255, 0); }
+`;
 
-const Screen = styled.section`
-  position: relative;
+const popIn = keyframes`
+  0% { opacity: 0; transform: translateY(18px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+`;
+
+const HeroSection = styled.section`
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 24px 0 90px;
   text-align: center;
-  overflow: hidden;
-`
+  max-width: 1312px;
+  margin: 0 auto;
+  padding: 32px ${({ theme }) => theme.space.md} 0;
 
-const Sky = styled.div`
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-`
-
-const Floaty = styled.div<{ $top?: string; $left?: string; $right?: string; $bottom?: string; $delay?: string }>`
-  position: absolute;
-  top: ${({ $top }) => $top ?? 'auto'};
-  left: ${({ $left }) => $left ?? 'auto'};
-  right: ${({ $right }) => $right ?? 'auto'};
-  bottom: ${({ $bottom }) => $bottom ?? 'auto'};
-  animation: ${float} 3.6s ease-in-out infinite;
-  animation-delay: ${({ $delay }) => $delay ?? '0s'};
-
-  @media (max-width: 640px) {
-    display: none;
+  @media (min-width: ${DESKTOP_BP}) {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    align-items: center;
+    text-align: left;
+    gap: 40px;
+    padding: 44px 64px 0;
   }
-`
+`;
 
-const Sparkle = styled.span<{ $size?: string }>`
-  display: inline-block;
-  font-size: ${({ $size }) => $size ?? '22px'};
-  color: ${({ theme }) => theme.colors.gold};
-  animation: ${blink} 1.3s steps(1) infinite;
-`
-
-const RoamLayer = styled.div`
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-`
-
-const RoamWrap = styled.div`
-  position: absolute;
-  top: 0;
-  left: 0;
-  will-change: transform;
-`
-
-const RoamBob = styled.div<{ $flip: boolean }>`
-  animation: ${walkBob} 0.5s ease-in-out infinite;
-  transform: ${({ $flip }) => ($flip ? 'scaleX(-1)' : 'none')};
-`
-
-const Content = styled.div`
+const HeroVisual = styled.div`
+  order: -1;
   position: relative;
-  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220px;
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.05s both;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    order: 0;
+    height: 380px;
+  }
+`;
+
+const DriftDot = styled.div<{
+  $size: number;
+  $color: string;
+  $top?: string;
+  $left?: string;
+  $right?: string;
+  $bottom?: string;
+  $delay?: string;
+}>`
+  display: none;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    display: block;
+    position: absolute;
+    width: ${({ $size }) => $size}px;
+    height: ${({ $size }) => $size}px;
+    border-radius: 50%;
+    background: ${({ $color }) => $color};
+    top: ${({ $top }) => $top ?? "auto"};
+    left: ${({ $left }) => $left ?? "auto"};
+    right: ${({ $right }) => $right ?? "auto"};
+    bottom: ${({ $bottom }) => $bottom ?? "auto"};
+    opacity: 0.7;
+    animation: ${drift} 3.6s ease-in-out infinite;
+    animation-delay: ${({ $delay }) => $delay ?? "0s"};
+  }
+`;
+
+const MascotMark = styled.div`
+  position: relative;
+  width: 110px;
+  animation: ${floaty} 3.4s ease-in-out infinite;
+
+  /* PixelMascot renders its SVG at a fixed pixel size (the \`size\` prop),
+     so without this it ignores this wrapper's width entirely and overflows
+     off-center instead of shrinking to match it at the mobile breakpoint. */
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  @media (min-width: ${DESKTOP_BP}) {
+    width: 220px;
+    animation-duration: 3.6s;
+  }
+`;
+
+const ShimmerAccent = styled.span<{
+  $color: string;
+  $size: number;
+  $top?: string;
+  $right?: string;
+  $bottom?: string;
+  $left?: string;
+  $delay?: string;
+}>`
+  position: absolute;
+  width: ${({ $size }) => $size}px;
+  height: ${({ $size }) => $size}px;
+  border-radius: 50%;
+  background: ${({ $color }) => $color};
+  top: ${({ $top }) => $top ?? "auto"};
+  right: ${({ $right }) => $right ?? "auto"};
+  bottom: ${({ $bottom }) => $bottom ?? "auto"};
+  left: ${({ $left }) => $left ?? "auto"};
+  animation: ${shimmer} 2.2s ease-in-out infinite;
+  animation-delay: ${({ $delay }) => $delay ?? "0s"};
+`;
+
+const HeroText = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-`
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.05s both;
 
-const Title = styled.h1`
-  font-size: clamp(32px, 9vw, 56px);
-  margin: 16px 0 28px;
-  color: ${({ theme }) => theme.colors.primaryDark};
-  text-shadow: 4px 4px 0 ${({ theme }) => theme.colors.outline};
-`
+  @media (min-width: ${DESKTOP_BP}) {
+    align-items: flex-start;
+  }
+`;
 
-const Star = styled.span`
-  display: inline-block;
-  color: ${({ theme }) => theme.colors.gold};
-  animation: ${blink} 1.1s steps(1) infinite;
-  text-shadow: none;
-`
+const Headline = styled.h1`
+  margin: 0;
+  font-size: clamp(28px, 7vw, 52px);
+  font-weight: 900;
+  color: ${({ theme }) => theme.colors.text};
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+`;
 
-const Actions = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  flex-wrap: wrap;
-`
+const HeadlineAccent = styled.span`
+  color: ${({ theme }) => theme.colors.primary};
+`;
+
+// Was desktop-only (mobile relied on the headline itself for the tagline).
+// Now that the headline is just the brand name, this carries the tagline +
+// description everywhere, so it needs to actually render on every width.
+const Tagline = styled.p`
+  margin: 14px 0 0;
+  font-size: ${({ theme }) => theme.fontSize.title};
+  font-weight: 800;
+  color: ${({ theme }) => theme.colors.text};
+`;
+
+const Subcopy = styled.p`
+  margin: 8px 0 0;
+  max-width: 440px;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  font-weight: 500;
+  line-height: 1.6;
+  color: ${({ theme }) => theme.colors.textMuted};
+
+  @media (min-width: ${DESKTOP_BP}) {
+    margin-top: 10px;
+    font-size: ${({ theme }) => theme.fontSize.bodyLg};
+  }
+`;
 
 const SearchForm = styled.form`
   display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   max-width: 420px;
-  margin: 0 0 20px;
-`
+  margin-top: ${({ theme }) => theme.space.lg};
+  padding: 6px 8px 6px 18px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition: box-shadow 0.2s ease;
+
+  /* The input itself drops its outline, so the whole pill shows focus. */
+  &:focus-within {
+    box-shadow: ${({ theme }) => theme.shadow.glowPrimary};
+  }
+
+  @media (min-width: ${DESKTOP_BP}) {
+    margin-top: 30px;
+    padding: 15px 22px;
+  }
+`;
+
+const SearchIcon = styled.span`
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.2px solid ${({ theme }) => theme.colors.textMuted};
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 2.2px;
+    background: ${({ theme }) => theme.colors.textMuted};
+    border-radius: 2px;
+    right: -6px;
+    bottom: -1px;
+    transform: rotate(45deg);
+  }
+`;
 
 const SearchInput = styled.input`
   flex: 1;
   min-width: 0;
-  padding: 12px 14px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  padding: 10px 0;
   font-family: ${({ theme }) => theme.fonts.body};
-  font-size: 16px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
-  border-right: none;
-  background: ${({ theme }) => theme.colors.surface};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.text};
 
   &::placeholder {
     color: ${({ theme }) => theme.colors.textMuted};
@@ -137,283 +260,499 @@ const SearchInput = styled.input`
   &:focus {
     outline: none;
   }
-`
+`;
 
 const SearchButton = styled.button`
   flex-shrink: 0;
-  padding: 0 18px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 13px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-weight: 800;
+  font-size: ${({ theme }) => theme.fontSize.label};
   background: ${({ theme }) => theme.colors.gold};
   color: ${({ theme }) => theme.colors.text};
-  box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.94);
   }
-`
+`;
 
-const Ground = styled.div`
-  position: absolute;
-  z-index: 1;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 40px;
-  background-repeat: repeat-x;
-  background-size: 24px 40px;
-  image-rendering: pixelated;
-  background-image: ${({ theme }) => {
-    const topProfile = '0,6 6,6 6,28 12,28 12,10 18,10 18,22 24,22'
-    const fillPoints = `0,40 ${topProfile} 24,40`
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='40'><polygon points='${fillPoints}' fill='${theme.colors.accent}'/><polyline points='${topProfile}' fill='none' stroke='${theme.colors.outline}' stroke-width='1.5' stroke-linejoin='miter' /></svg>`
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
-  }};
-
-  @media (max-width: 640px) {
-    display: none;
-  }
-`
-
-const TreeSpot = styled.div<{ $left?: string; $right?: string; $delay?: string }>`
-  position: absolute;
-  z-index: 1;
-  bottom: 40px;
-  left: ${({ $left }) => $left ?? 'auto'};
-  right: ${({ $right }) => $right ?? 'auto'};
-  animation: ${float} 4.2s ease-in-out infinite;
-  animation-delay: ${({ $delay }) => $delay ?? '0s'};
-
-  @media (max-width: 900px) {
-    display: none;
-  }
-`
-
-const GroundDecorRow = styled.div`
-  position: absolute;
-  z-index: 1;
-  bottom: 40px;
-  left: 0;
+const Actions = styled.div`
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 10px;
   width: 100%;
-  padding: 0 4%;
-  height: 44px;
+  max-width: 420px;
+  margin-top: ${({ theme }) => theme.space.md};
 
-  @media (max-width: 640px) {
-    display: none;
+  @media (min-width: ${DESKTOP_BP}) {
+    flex-direction: row;
+    width: auto;
+    max-width: none;
+    gap: 12px;
+    margin-top: 18px;
   }
-`
+`;
 
-const MASCOT_W = 70
-const MASCOT_H = 160
-const ROAM_SPEED = 55 // px/sec
+const PrimaryCta = styled(Button)`
+  animation: ${pulseGlow} 2.6s ease-in-out infinite;
+`;
+
+// Second layer of real page content below the hero — previously Home was a
+// single vertically-centered splash block locked to the viewport with
+// nowhere to go; this gives the page an actual next step beyond "type into
+// the search box," landing straight in Learn via its existing ?tab= deep link.
+const QuickStartSection = styled.section`
+  max-width: 1312px;
+  margin: 0 auto;
+  padding: ${({ theme }) => theme.space.xl} ${({ theme }) => theme.space.md} 0;
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.2s both;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    padding: 56px 64px 0;
+  }
+`;
+
+const QuickStartTitle = styled.h2`
+  font-size: ${({ theme }) => theme.fontSize.title};
+  margin: 0 0 ${({ theme }) => theme.space.md};
+  color: ${({ theme }) => theme.colors.text};
+
+  @media (min-width: ${DESKTOP_BP}) {
+    font-size: 22px;
+    font-weight: 800;
+  }
+`;
+
+const QuickStartGrid = styled.div`
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: ${({ theme }) => theme.space.md};
+
+  @media (min-width: ${DESKTOP_BP}) {
+    gap: 16px;
+  }
+`;
+
+const QuickStartCard = styled.button`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: ${({ theme }) => theme.space.sm};
+  padding: ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.sm};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: ${({ theme }) => theme.colors.surface};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
+  transition:
+    transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.2s ease;
+
+  &:active {
+    transform: scale(0.96);
+    box-shadow: ${({ theme }) => theme.shadow.card};
+  }
+
+  @media (min-width: ${DESKTOP_BP}) {
+    flex-direction: row;
+    text-align: left;
+    gap: 14px;
+    padding: 20px 22px;
+    border-radius: 22px;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+
+    &:hover {
+      transform: translateX(3px);
+      box-shadow: 0 10px 22px rgba(22, 22, 29, 0.09);
+    }
+
+    &:active {
+      transform: translateX(3px) scale(0.99);
+    }
+  }
+`;
+
+const QuickStartIcon = styled.span<{ $tone: "primary" | "accent" | "gold" }>`
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: ${({ theme }) => theme.radius.md};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: ${({ theme, $tone }) =>
+    $tone === "primary"
+      ? theme.colors.primarySoft
+      : $tone === "accent"
+        ? theme.colors.accentSoft
+        : theme.colors.goldSoft};
+  color: ${({ theme, $tone }) =>
+    $tone === "primary"
+      ? theme.colors.primaryDark
+      : $tone === "accent"
+        ? theme.colors.accentDark
+        : theme.colors.goldDark};
+
+  @media (min-width: ${DESKTOP_BP}) {
+    width: 46px;
+    height: 46px;
+    border-radius: 15px;
+  }
+`;
+
+const QuickStartBody = styled.span`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    align-items: flex-start;
+    flex: 1;
+    min-width: 0;
+  }
+`;
+
+const QuickStartLabel = styled.span`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 700;
+  font-size: ${({ theme }) => theme.fontSize.body};
+  color: ${({ theme }) => theme.colors.text};
+
+  @media (max-width: 480px) {
+    font-size: ${({ theme }) => theme.fontSize.label};
+  }
+
+  @media (min-width: ${DESKTOP_BP}) {
+    font-weight: 800;
+    font-size: 16px;
+  }
+`;
+
+const QuickStartCaption = styled.span`
+  display: none;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    display: block;
+    font-size: 13px;
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`;
+
+const QuickStartChevron = styled.span`
+  display: none;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    display: block;
+    color: ${({ theme }) => theme.colors.textMuted};
+    font-size: 20px;
+    font-weight: 700;
+  }
+`;
+
+// A horizontal banner, not a small square card, so it uses the width at
+// desktop instead of floating alone in it — and there's room for a real link
+// into MyPage the phone layout doesn't have space for. Shown at every width
+// (not hidden on mobile like the reference mockup) since it's a single text
+// link that wraps fine, and skipping it there would be a static-mockup
+// space constraint leaking into the real, responsive page for no reason.
+const StreakSection = styled.section`
+  max-width: 1312px;
+  margin: ${({ theme }) => theme.space.lg} auto 0;
+  padding: 0 ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.xl};
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.35s both;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    padding: 0 64px ${({ theme }) => theme.space.xxl};
+  }
+`;
+
+const StreakBanner = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  background: ${({ theme }) => theme.colors.dark};
+  border-radius: 26px;
+  padding: 18px 20px;
+  box-shadow: ${({ theme }) => theme.shadow.dark};
+
+  @media (min-width: ${DESKTOP_BP}) {
+    padding: 22px 30px;
+  }
+`;
+
+const StreakMain = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    gap: 22px;
+  }
+`;
+
+const StreakInfo = styled.div``;
+
+const StreakLabel = styled.div`
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #9fb0ba;
+`;
+
+const StreakValueRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+`;
+
+const StreakFlame = styled.span`
+  display: inline-block;
+  width: 11px;
+  height: 15px;
+  background: linear-gradient(180deg, #ffe08a, #ffc93c);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(45deg);
+`;
+
+const StreakValue = styled.span`
+  font-family: ${({ theme }) => theme.fonts.heading};
+  font-weight: 900;
+  font-size: 22px;
+  color: #fff;
+
+  @media (min-width: ${DESKTOP_BP}) {
+    font-size: 24px;
+  }
+`;
+
+// Illustrative, not a real per-day chart — real streak/mastery data isn't
+// tracked at this granularity anywhere else in the app either, so this
+// stays a decorative flourish (same spirit as the streak card in the
+// original mockup) rather than a labeled visualization claiming precision
+// the data doesn't have. The streak number itself above is real.
+const StreakBars = styled.div`
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+`;
+
+const StreakBar = styled.div<{ $height: number; $color: string }>`
+  width: 10px;
+  height: ${({ $height }) => $height}px;
+  border-radius: 6px;
+  background: ${({ $color }) => $color};
+`;
+
+const StreakLink = styled.button`
+  border: none;
+  background: none;
+  padding: 0;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #bfd3dc;
+  cursor: pointer;
+
+  &:active {
+    opacity: 0.7;
+  }
+
+  /* Default ring (primaryDark) is too dim on the dark banner. */
+  &:focus-visible {
+    outline-color: ${({ theme }) => theme.colors.gold};
+  }
+`;
+
+function wordCaption(references: SignReference[]): string {
+  const words = new Set<string>();
+  const topics = new Set<string>();
+  for (const r of references) {
+    if (r.category !== "word") continue;
+    words.add(r.label);
+    if (r.topic) topics.add(r.topic);
+  }
+  // Until the word data has loaded there is nothing honest to count.
+  return words.size === 0
+    ? "주제별 수어 단어"
+    : `${topics.size}개 주제 · ${words.size.toLocaleString()}개 단어`;
+}
 
 export default function Home() {
-  const navigate = useNavigate()
-  const { references } = useSignReferences()
-  const [progress, setProgress] = useState<ProgressData | null>(null)
-  const [flip, setFlip] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
-  const roamStageRef = useRef<HTMLDivElement>(null)
-  const roamWrapRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate();
+  const { references } = useSignReferences();
+  const quickStartItems = useMemo(
+    () => [
+      {
+        tab: "number",
+        label: "지숫자",
+        caption: "0부터 9까지 10개",
+        tone: "primary" as const,
+      },
+      {
+        tab: "letter",
+        label: "지문자",
+        caption: "자음·모음 24개",
+        tone: "accent" as const,
+      },
+      {
+        tab: "word",
+        label: "단어",
+        caption: wordCaption(references),
+        tone: "gold" as const,
+      },
+    ],
+    [references],
+  );
+  const [progress] = useProgress();
+  const [searchQuery, setSearchQuery] = useState("");
 
   const handleSearchSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    const q = searchQuery.trim()
-    navigate(q ? `/dictionary?q=${encodeURIComponent(q)}` : '/dictionary')
-  }
-
-  useEffect(() => {
-    setProgress(loadProgress())
-  }, [])
-
-  useEffect(() => {
-    const stage = roamStageRef.current
-    const wrap = roamWrapRef.current
-    if (!stage || !wrap) return
-
-    const bounds = () => {
-      const w = stage.clientWidth
-      const h = stage.clientHeight
-      return {
-        minX: 0,
-        maxX: Math.max(0, w - MASCOT_W),
-        groundY: Math.max(0, h - MASCOT_H - 6),
-      }
-    }
-
-    const pickTarget = () => {
-      const b = bounds()
-      return {
-        x: b.minX + Math.random() * (b.maxX - b.minX),
-        y: b.groundY,
-      }
-    }
-
-    const startBounds = bounds()
-    const pos = { x: (startBounds.minX + startBounds.maxX) / 2, y: startBounds.groundY }
-    let target = pickTarget()
-    setFlip(target.x < pos.x)
-    let last = performance.now()
-    let raf = 0
-
-    const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.1)
-      last = now
-      const dx = target.x - pos.x
-      const dy = target.y - pos.y
-      const dist = Math.hypot(dx, dy)
-      if (dist < 4) {
-        target = pickTarget()
-        setFlip(target.x < pos.x)
-      } else {
-        const step = Math.min(dist, ROAM_SPEED * dt)
-        pos.x += (dx / dist) * step
-        pos.y += (dy / dist) * step
-      }
-      wrap.style.transform = `translate(${pos.x}px, ${pos.y}px)`
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    e.preventDefault();
+    const q = searchQuery.trim();
+    navigate(q ? `/dictionary?q=${encodeURIComponent(q)}` : "/dictionary");
+  };
 
   const level = useMemo(
     () => (progress ? buildLevelPath(references, progress).level : 0),
     [references, progress],
-  )
-  const mascotProps = resolvedToMascotProps(resolveEquippedItems(progress?.equippedMascotItems, level))
+  );
+  const handColor = resolveEquippedItems(progress?.equippedMascotItems, level)
+    .palette.value;
+  const streak = progress ? computeStreak(progress) : 0;
 
   return (
-    <Screen>
-      <Sky>
-        <Floaty $top="4%" $left="6%">
-          <PixelCloud size={72} />
-        </Floaty>
-        <Floaty $top="10%" $right="8%" $delay="0.6s">
-          <PixelCloud size={50} />
-        </Floaty>
-        <Floaty $bottom="14%" $left="4%" $delay="1.2s">
-          <PixelCloud size={44} />
-        </Floaty>
-
-        <Floaty $top="38%" $left="10%" $delay="1s">
-          <PixelCoin size={26} />
-        </Floaty>
-        <Floaty $top="52%" $right="10%" $delay="0.3s">
-          <PixelCoin size={30} face="♪" gold="#3CB043" />
-        </Floaty>
-        <Floaty $bottom="20%" $right="16%" $delay="0.8s">
-          <PixelCoin size={24} face="♥" gold="#E5383B" />
-        </Floaty>
-        <Floaty $bottom="10%" $left="18%" $delay="1.6s">
-          <PixelCoin size={22} face="✦" />
-        </Floaty>
-
-        <Floaty $top="24%" $left="26%" $delay="1.8s">
-          <Sparkle $size="18px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="60%" $left="30%" $delay="0.5s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="18%" $right="26%" $delay="1.1s">
-          <Sparkle $size="16px">✦</Sparkle>
-        </Floaty>
-
-        <Floaty $top="6%" $left="40%" $delay="0.9s">
-          <PixelCloud size={38} />
-        </Floaty>
-        <Floaty $top="30%" $right="30%" $delay="1.4s">
-          <PixelCloud size={34} />
-        </Floaty>
-        <Floaty $bottom="30%" $left="34%" $delay="0.4s">
-          <Sparkle $size="12px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="44%" $left="18%" $delay="1.6s">
-          <PixelCoin size={20} face="♬" gold="#3CB043" />
-        </Floaty>
-        <Floaty $top="16%" $left="16%" $delay="1.3s">
-          <PixelCoin size={18} face="✦" />
-        </Floaty>
-        <Floaty $bottom="26%" $right="6%" $delay="1s">
-          <PixelCoin size={22} face="★" />
-        </Floaty>
-
-        <Floaty $top="8%" $left="20%" $delay="0.7s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="4%" $right="18%" $delay="1.5s">
-          <PixelCloud size={30} />
-        </Floaty>
-        <Floaty $bottom="42%" $left="24%" $delay="1.2s">
-          <PixelCoin size={18} face="✦" gold="#3CB043" />
-        </Floaty>
-        <Floaty $bottom="40%" $right="22%" $delay="0.5s">
-          <Sparkle $size="14px">✦</Sparkle>
-        </Floaty>
-        <Floaty $top="46%" $right="4%" $delay="1.7s">
-          <PixelCloud size={26} />
-        </Floaty>
-      </Sky>
-
-      <TreeSpot $left="1%" $delay="0.3s">
-        <PixelTree size={130} />
-      </TreeSpot>
-      <TreeSpot $left="7%" $delay="1.1s">
-        <PixelTree size={80} color="#237A2C" />
-      </TreeSpot>
-      <TreeSpot $right="1%" $delay="0.8s">
-        <PixelTree size={150} />
-      </TreeSpot>
-      <TreeSpot $right="8%" $delay="1.6s">
-        <PixelTree size={90} color="#237A2C" />
-      </TreeSpot>
-      <RoamLayer ref={roamStageRef}>
-        <RoamWrap ref={roamWrapRef}>
-          <RoamBob $flip={flip}>
-            <PixelMascot size={150} variant="full" {...mascotProps} />
-          </RoamBob>
-        </RoamWrap>
-      </RoamLayer>
-
-      <Content>
-        <Title>
-          <Star>★</Star> Signect <Star>★</Star>
-        </Title>
-
-        <SearchForm onSubmit={handleSearchSubmit}>
-          <SearchInput
-            type="text"
-            placeholder="궁금한 단어를 검색해보세요 (예: 가족, 감사)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+    <>
+      <HeroSection>
+        <HeroVisual>
+          <DriftDot $size={26} $color="#BFE0FF" $top="20px" $left="30px" />
+          <DriftDot
+            $size={16}
+            $color="#FFE9A8"
+            $top="60px"
+            $right="50px"
+            $delay="0.5s"
           />
-          <SearchButton type="submit">검색</SearchButton>
-        </SearchForm>
+          <DriftDot
+            $size={20}
+            $color="#CDF2D8"
+            $bottom="40px"
+            $left="10px"
+            $delay="1s"
+          />
+          <DriftDot
+            $size={14}
+            $color="#BFE0FF"
+            $bottom="70px"
+            $right="20px"
+            $delay="1.4s"
+          />
+          <MascotMark>
+            <PixelMascot size={220} handColor={handColor} waving />
+            <ShimmerAccent
+              $size={26}
+              $color="#34C759"
+              $top="-10px"
+              $right="-16px"
+            />
+            <ShimmerAccent
+              $size={16}
+              $color="#2E9BFF"
+              $bottom="2px"
+              $left="-14px"
+              $delay="0.7s"
+            />
+          </MascotMark>
+        </HeroVisual>
 
-        <Actions>
-          <Button onClick={() => navigate('/path')}>학습 시작하기 →</Button>
-          <Button $variant="secondary" onClick={() => navigate('/games')}>
-            게임 둘러보기
-          </Button>
-        </Actions>
-      </Content>
+        <HeroText>
+          <Headline>
+            <HeadlineAccent>Sign</HeadlineAccent>ect
+          </Headline>
+          <Tagline>쉽고 재미있게 배우는 수어</Tagline>
+          <Subcopy>
+            웹캠으로 손동작을 실시간으로 검증하는 수어 학습. <br /> 설치 없이
+            링크 하나로 바로 시작하세요.
+          </Subcopy>
 
-      <GroundDecorRow>
-        <PixelBush size={36} />
-        <PixelFlower size={20} petalColor="#FFC531" />
-        <PixelBush size={26} color="#237A2C" />
-        <PixelFlower size={22} />
-        <PixelBush size={40} />
-        <PixelFlower size={18} petalColor="#3B82F6" />
-        <PixelBush size={30} color="#237A2C" />
-      </GroundDecorRow>
-      <Ground />
-    </Screen>
-  )
+          <SearchForm onSubmit={handleSearchSubmit}>
+            <SearchIcon />
+            <SearchInput
+              type="search"
+              aria-label="수어 단어 검색"
+              enterKeyHint="search"
+              autoComplete="off"
+              placeholder="궁금한 단어를 검색하세요!"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <SearchButton type="submit">검색</SearchButton>
+          </SearchForm>
+
+          <Actions>
+            <PrimaryCta onClick={() => navigate("/path")}>
+              학습 시작하기 →
+            </PrimaryCta>
+            <Button $variant="secondary" onClick={() => navigate("/games")}>
+              게임 둘러보기
+            </Button>
+          </Actions>
+        </HeroText>
+      </HeroSection>
+
+      <QuickStartSection>
+        <QuickStartTitle>바로 시작하기</QuickStartTitle>
+        <QuickStartGrid>
+          {quickStartItems.map((item) => (
+            <QuickStartCard
+              key={item.tab}
+              onClick={() => navigate(`/learn?tab=${item.tab}`)}
+            >
+              <QuickStartIcon $tone={item.tone}>
+                <PixelGlyph kind={topicGlyphKind(`intro:${item.tab}`)} />
+              </QuickStartIcon>
+              <QuickStartBody>
+                <QuickStartLabel>{item.label}</QuickStartLabel>
+                <QuickStartCaption>{item.caption}</QuickStartCaption>
+              </QuickStartBody>
+              <QuickStartChevron>›</QuickStartChevron>
+            </QuickStartCard>
+          ))}
+        </QuickStartGrid>
+      </QuickStartSection>
+
+      <StreakSection>
+        <StreakBanner>
+          <StreakMain>
+            <StreakInfo>
+              <StreakLabel>연속 학습</StreakLabel>
+              <StreakValueRow>
+                <StreakFlame />
+                <StreakValue>{streak}일째</StreakValue>
+              </StreakValueRow>
+            </StreakInfo>
+            <StreakBars>
+              <StreakBar $height={24} $color="#34C759" />
+              <StreakBar $height={34} $color="#2E9BFF" />
+              <StreakBar $height={18} $color="#34C759" />
+              <StreakBar $height={30} $color="#34C759" />
+              <StreakBar $height={14} $color="#22323C" />
+            </StreakBars>
+          </StreakMain>
+          <StreakLink type="button" onClick={() => navigate("/mypage")}>
+            마이페이지에서 더 보기 →
+          </StreakLink>
+        </StreakBanner>
+      </StreakSection>
+    </>
+  );
 }

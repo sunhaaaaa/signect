@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
 import { normalizeLandmarksScaled } from '../lib/handVector'
 
@@ -16,18 +16,20 @@ const MAX_FRAMES = 240
  * to AIHub-derived word references regardless of the user's camera
  * resolution or distance from it.
  */
-export function useMotionRecorder(landmarks: NormalizedLandmark[][]) {
+export function useMotionRecorder(landmarks: NormalizedLandmark[][], videoRef?: RefObject<HTMLVideoElement | null>) {
   const [isRecording, setIsRecording] = useState(false)
   const [sequence, setSequence] = useState<number[][]>([])
   const bufferRef = useRef<number[][]>([])
 
   useEffect(() => {
     if (!isRecording || landmarks.length === 0) return
-    const vector = normalizeLandmarksScaled(landmarks[0])
+    const video = videoRef?.current
+    const aspect = video && video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 1
+    const vector = normalizeLandmarksScaled(landmarks[0], aspect)
     const next = [...bufferRef.current, vector].slice(-MAX_FRAMES)
     bufferRef.current = next
     setSequence(next)
-  }, [landmarks, isRecording])
+  }, [landmarks, isRecording, videoRef])
 
   const start = () => {
     bufferRef.current = []

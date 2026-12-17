@@ -1,14 +1,14 @@
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
 import type { User } from 'firebase/auth'
 import { db } from './firebase'
-import { loadProgress } from './progressStore'
+import { syncProgress } from './progressSync'
 
 /**
  * Runs once per sign-in (called from useAuth's onAuthStateChanged). Creates
- * the user's Firestore profile on first login, and — only if this account
- * has no progress doc yet — uploads this browser's localStorage progress so
- * a first-time sign-in doesn't silently discard whatever was already tracked
- * as a guest.
+ * the user's Firestore profile on first login, then merges this browser's
+ * progress with the stored record (see progressSync.ts) so a first-time
+ * sign-in keeps what was tracked as a guest and a new device picks up where
+ * the learner left off.
  */
 export async function ensureUserProfile(user: User): Promise<void> {
   if (!db) return
@@ -28,9 +28,5 @@ export async function ensureUserProfile(user: User): Promise<void> {
     })
   }
 
-  const progressRef = doc(db, 'users', user.uid, 'progress', 'summary')
-  const progressSnap = await getDoc(progressRef)
-  if (!progressSnap.exists()) {
-    await setDoc(progressRef, loadProgress())
-  }
+  await syncProgress(user.uid)
 }

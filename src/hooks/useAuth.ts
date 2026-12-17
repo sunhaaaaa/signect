@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { OAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from '../lib/firebase'
 import { ensureUserProfile } from '../lib/userProfile'
+import { stopProgressSync } from '../lib/progressSync'
 
 // Firebase has no built-in Kakao provider — Kakao is wired in as a custom
 // OpenID Connect provider in the Firebase console, under whatever id you
@@ -18,7 +19,8 @@ export function useAuth() {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser)
       setIsLoading(false)
-      if (nextUser) void ensureUserProfile(nextUser)
+      if (nextUser) void ensureUserProfile(nextUser).catch(() => undefined)
+      else stopProgressSync()
     })
     return unsubscribe
   }, [])
@@ -31,6 +33,7 @@ export function useAuth() {
 
   const signOutUser = () => {
     if (!auth) return Promise.resolve()
+    stopProgressSync()
     return signOut(auth)
   }
 

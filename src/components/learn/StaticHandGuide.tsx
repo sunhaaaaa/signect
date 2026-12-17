@@ -7,7 +7,8 @@ const PADDING_RATIO = 0.22
 
 const Box = styled.div`
   position: relative;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #0d1020;
   overflow: hidden;
@@ -30,10 +31,10 @@ const Caption = styled.span`
   z-index: 2;
   background: rgba(255, 255, 255, 0.12);
   color: #d7d9f5;
-  font-size: 13px;
+  font-size: ${({ theme }) => theme.fontSize.caption};
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill};
 `
 
 /**

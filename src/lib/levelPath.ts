@@ -1,6 +1,7 @@
 import type { SignReference } from '../types/sign'
 import type { ProgressData } from './progressStore'
 import { NUMBER_CURRICULUM, LETTER_CURRICULUM } from '../data/curriculum'
+import { koCollator } from './collator'
 
 // Duolingo-style continuous lesson path. Every practiceable item (지숫자 +
 // 지문자 + every word) is flattened into ONE long, deterministic order and
@@ -67,7 +68,7 @@ function orderedTopics(presentTopics: Set<string>): string[] {
   const ordered = TOPIC_ORDER.filter((t) => presentTopics.has(t))
   const rest = Array.from(presentTopics)
     .filter((t) => !TOPIC_ORDER.includes(t))
-    .sort((a, b) => a.localeCompare(b, 'ko'))
+    .sort(koCollator.compare)
   return [...ordered, ...rest]
 }
 
@@ -106,7 +107,7 @@ function flattenAllItems(references: SignReference[]): FlatItem[] {
     topicWords.get(topic)!.push(label)
   }
   for (const topic of orderedTopics(new Set(topicWords.keys()))) {
-    const labels = (topicWords.get(topic) ?? []).sort((a, b) => a.localeCompare(b, 'ko'))
+    const labels = (topicWords.get(topic) ?? []).sort(koCollator.compare)
     for (const label of labels) items.push({ category: 'word', label, topic })
   }
 
@@ -188,8 +189,16 @@ export function buildLevelPath(references: SignReference[], progress: ProgressDa
     }
   })
 
-  const level = nodes.filter((n) => n.done).length
-  const currentIndex = nodes.findIndex((n) => !n.done)
+  // `level` MUST be the count of consecutively-done nodes from the start
+  // (i.e. the same value as currentIndex), not a raw count of every node
+  // whose items happen to be mastered — Learn.tsx's free-practice mode lets
+  // a learner master any word in any order, completely independent of the
+  // shuffled level-path sequence, so a node far ahead of the learner's
+  // actual path position can end up "done" before earlier nodes are.
+  // Counting only the unbroken run from the start keeps that from inflating
+  // the displayed level or unlocking level-gated mascot items early.
+  const firstNotDone = nodes.findIndex((n) => !n.done)
+  const currentIndex = firstNotDone === -1 ? nodes.length : firstNotDone
 
-  return { nodes, level, currentIndex: currentIndex === -1 ? nodes.length : currentIndex }
+  return { nodes, level: currentIndex, currentIndex }
 }

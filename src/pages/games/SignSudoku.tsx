@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { GameShell } from './GameShell'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,9 @@ import { useSignReferences } from '../../hooks/useSignReferences'
 import { useSignRecognition } from '../../hooks/useSignRecognition'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
 import { recordSudokuClear } from '../../lib/progressStore'
+import { playSfx, haptic } from '../../lib/sfx'
+import { Confetti } from '../../components/ui/Confetti'
+import { popIn } from '../../styles/motion'
 import { generateSolvedGrid, makePuzzle, isBoardComplete, type Difficulty, type Grid } from '../../lib/sudoku'
 
 function createGame(difficulty: Difficulty) {
@@ -21,7 +24,9 @@ function createGame(difficulty: Difficulty) {
 const BoardGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(9, 1fr);
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  border-radius: ${({ theme }) => theme.radius.md};
+  overflow: hidden;
+  box-shadow: ${({ theme }) => theme.shadow.card};
   width: 100%;
   max-width: 380px;
   margin: 0 auto;
@@ -33,74 +38,115 @@ const Cell = styled.button<{
   $wrong: boolean
   $thickRight: boolean
   $thickBottom: boolean
+  $filled: boolean
 }>`
   aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 15px;
+  font-size: ${({ theme }) => theme.fontSize.body};
   color: ${({ $given, $wrong, theme }) =>
     $wrong ? theme.colors.error : $given ? theme.colors.text : theme.colors.primaryDark};
-  background: ${({ $selected, theme }) => ($selected ? theme.colors.gold : theme.colors.surface)};
+  background: ${({ $selected, theme }) => ($selected ? theme.colors.goldSoft : theme.colors.surface)};
   border: 1px solid ${({ theme }) => theme.colors.border};
-  border-right-width: ${({ $thickRight }) => ($thickRight ? '3px' : '1px')};
-  border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '3px' : '1px')};
-  border-right-color: ${({ theme }) => theme.colors.outline};
-  border-bottom-color: ${({ theme }) => theme.colors.outline};
+  border-right-width: ${({ $thickRight }) => ($thickRight ? '2px' : '1px')};
+  border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '2px' : '1px')};
+  border-right-color: ${({ theme }) => theme.colors.primarySoft};
+  border-bottom-color: ${({ theme }) => theme.colors.primarySoft};
+  transition: background 0.15s ease;
+  ${({ $filled }) =>
+    $filled
+      ? css`
+          animation: ${popIn} 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+        `
+      : ''}
+
+  /* Board clips overflow (rounded corners), so draw the keyboard ring inside the cell. */
+  &:focus-visible {
+    outline-offset: -3px;
+  }
 `
 
 const Palette = styled.div`
   display: grid;
   grid-template-columns: repeat(10, 1fr);
-  gap: 6px;
-  margin-top: 16px;
+  gap: ${({ theme }) => theme.space.xs};
+  margin-top: ${({ theme }) => theme.space.md};
+
+  /* 10 keys across a phone-width card made ~26px targets: two rows of five. */
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(5, 1fr);
+    gap: ${({ theme }) => theme.space.sm};
+  }
 `
 
 const PaletteCell = styled.button`
   aspect-ratio: 1;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+
+  @media (max-width: 480px) {
+    aspect-ratio: auto;
+    min-height: 44px;
+  }
+
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 15px;
-  transition: transform 0.06s steps(1), box-shadow 0.06s steps(1);
+  font-size: ${({ theme }) => theme.fontSize.body};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   &:active:not(:disabled) {
-    transform: translate(2px, 2px);
-    box-shadow: none;
+    transform: scale(0.9);
   }
 
   &:disabled {
-    opacity: 0.5;
+    /* Browser-default disabled text stacked with this opacity gave ~2:1 ghost digits. */
+    color: ${({ theme }) => theme.colors.textMuted};
+    opacity: 0.6;
   }
 `
 
 const DifficultyRow = styled.div`
   display: flex;
-  gap: 6px;
+  gap: ${({ theme }) => theme.space.xs};
 `
 
 const DifficultyButton = styled.button<{ $active: boolean }>`
-  padding: 8px 12px;
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   font-family: ${({ theme }) => theme.fonts.heading};
-  font-size: 11px;
-  border: 3px solid ${({ theme }) => theme.colors.outline};
+  font-size: ${({ theme }) => theme.fontSize.caption};
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  // Inactive used theme.colors.bg — identical to the page, so the two
+  // unselected levels read as bare text rather than buttons.
   background: ${({ theme, $active }) => ($active ? theme.colors.gold : theme.colors.surface)};
+  box-shadow: ${({ theme }) => theme.shadow.cardSm};
   color: ${({ theme }) => theme.colors.text};
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  @media (max-width: 480px) {
+    min-height: 44px;
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
 `
 
 const WinBanner = styled(Card)`
-  margin-top: 16px;
+  animation: ${popIn} 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+  margin-top: ${({ theme }) => theme.space.md};
   text-align: center;
-  border-color: ${({ theme }) => theme.colors.success};
+  box-shadow: ${({ theme }) => theme.shadow.glowAccent};
 `
 
 const RecognitionRow = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: ${({ theme }) => theme.space.sm};
 `
 
 const DIFFICULTIES: { key: Difficulty; label: string }[] = [
@@ -116,6 +162,7 @@ export default function SignSudoku() {
   const [selected, setSelected] = useState<[number, number] | null>(null)
   const { solution, puzzle, board } = game
   const clearedRef = useRef(false)
+  const [burst, setBurst] = useState(0)
 
   const newGame = (nextDifficulty: Difficulty) => {
     setDifficulty(nextDifficulty)
@@ -126,6 +173,11 @@ export default function SignSudoku() {
 
   const setCell = (row: number, col: number, value: number) => {
     if (puzzle[row][col] !== 0) return
+    if (value !== 0) {
+      const right = value === solution[row][col]
+      playSfx(right ? 'pop' : 'wrong')
+      if (!right) haptic([25, 35, 25])
+    }
     setGame((g) => {
       const nextBoard: Grid = g.board.map((r) => [...r])
       nextBoard[row][col] = value
@@ -139,6 +191,8 @@ export default function SignSudoku() {
     if (isWin && !clearedRef.current) {
       clearedRef.current = true
       recordSudokuClear()
+      playSfx('success')
+      setBurst((b) => b + 1)
     }
   }, [isWin])
 
@@ -169,8 +223,11 @@ export default function SignSudoku() {
           : '손을 보여주세요'
 
   return (
+    <>
+    {burst > 0 && <Confetti burstKey={burst} count={56} />}
     <GameShell
       title="지숫자 스도쿠"
+      boardWidth="compact"
       actions={
         <DifficultyRow>
           {DIFFICULTIES.map((d) => (
@@ -189,7 +246,8 @@ export default function SignSudoku() {
                 const wrong = value !== 0 && value !== solution[r][c]
                 return (
                   <Cell
-                    key={`${r}-${c}`}
+                    key={`${r}-${c}-${value}`}
+                    $filled={!given && value !== 0}
                     $given={given}
                     $selected={selected?.[0] === r && selected?.[1] === c}
                     $wrong={wrong}
@@ -252,5 +310,6 @@ export default function SignSudoku() {
         </Card>
       </div>
     </GameShell>
+    </>
   )
 }
