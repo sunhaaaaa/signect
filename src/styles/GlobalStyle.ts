@@ -20,6 +20,9 @@ export const GlobalStyle = createGlobalStyle`
     // natural spacing units (eojeol), same fix applied piecemeal on Login's
     // subtitle before this was pulled up to apply everywhere.
     word-break: keep-all;
+    // Jua (headings) has only a regular weight; without this the browser
+    // fakes bold for every font-weight: 700+ and smears the rounded strokes.
+    font-synthesis: none;
   }
 
   h1, h2, h3 {
@@ -59,6 +62,24 @@ export const GlobalStyle = createGlobalStyle`
   [tabindex]:focus-visible {
     outline: 3px solid ${({ theme }) => theme.colors.primaryDark};
     outline-offset: 2px;
+  }
+
+  // The press feedback is our own (scale + sound), so the browser's grey
+  // flash on tap would just double up on it.
+  button, a, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  // Honor the OS "reduce motion" setting: entrances, celebrations and
+  // transitions collapse to instant state changes.
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      animation-delay: 0s !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 
   ::selection {

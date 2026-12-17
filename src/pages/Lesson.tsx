@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled, { keyframes } from 'styled-components'
+import styled, { css, keyframes } from 'styled-components'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -17,6 +17,9 @@ import { useWordScoringReferences } from '../hooks/useWordScoringReferences'
 import { useMotionRecorder } from '../hooks/useMotionRecorder'
 import { useStudyTimer } from '../hooks/useStudyTimer'
 import { useStageHeight } from '../hooks/useStageHeight'
+import { playSfx, haptic } from '../lib/sfx'
+import { Confetti } from '../components/ui/Confetti'
+import { bump, enterPop, shake } from '../styles/motion'
 import { pickScoringReferenceIds, scoreAgainstReferences, WORD_MATCH_THRESHOLD } from '../lib/dtw'
 import { buildLevelPath, type LessonItem } from '../lib/levelPath'
 import { markMastered } from '../lib/progressStore'
@@ -122,6 +125,7 @@ const CompleteWrap = styled.div`
 `
 
 const CompleteEmoji = styled.div`
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.3) 0.1s backwards;
   font-size: 48px;
   margin-bottom: ${({ theme }) => theme.space.sm};
 `
@@ -190,7 +194,7 @@ const CheckQuizCol = styled.div`
   justify-content: center;
 `
 
-const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'reveal' }>`
+const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'reveal'; $i: number }>`
   padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.sm};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
@@ -205,7 +209,18 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' | 'rev
         : theme.colors.surface};
   color: ${({ theme, $state }) => ($state === 'idle' ? theme.colors.text : '#fff')};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease;
+  ${({ $state, $i }) =>
+    $state === 'wrong'
+      ? css`
+          animation: ${shake} 0.42s ease-in-out;
+        `
+      : $state === 'correct' || $state === 'reveal'
+        ? css`
+            animation: ${bump} 0.45s ease-out;
+            box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.28);
+          `
+        : enterPop($i, 0.07)}
 
   &:active:not(:disabled) {
     transform: scale(0.96);
@@ -401,6 +416,7 @@ export default function Lesson() {
       setCheckQueue(queue)
       setCheckStep(0)
       setPhase('check')
+      playSfx('whoosh')
     }
   }
 
@@ -446,11 +462,20 @@ export default function Lesson() {
     setSelectedChoice(choice)
     if (choice === currentItem.label) {
       setChoiceFeedback('correct')
-      window.setTimeout(advanceCheck, 550)
+      playSfx('correct')
+      haptic(18)
+      window.setTimeout(advanceCheck, 650)
     } else {
       setChoiceFeedback('incorrect')
+      playSfx('wrong')
+      haptic([30, 40, 30])
     }
   }
+
+  // 레슨 완료 — 팡파레.
+  useEffect(() => {
+    if (phase === 'complete') playSfx('success')
+  }, [phase])
 
   if (isAuthLoading || !user || isReferencesLoading || !levelPath || !node || locked) {
     return (
@@ -463,6 +488,7 @@ export default function Lesson() {
   if (phase === 'complete') {
     return (
       <Card>
+        <Confetti burstKey={`lesson-${node.index}`} count={48} />
         <CompleteWrap>
           <CompleteEmoji>🎉</CompleteEmoji>
           <Title>레슨 {node.index} 완료!</Title>
@@ -602,7 +628,7 @@ export default function Lesson() {
             <CheckQuizCol>
               <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
               <ChoiceGrid>
-                {choices.map((choice) => {
+                {choices.map((choice, i) => {
                   const isCorrectAnswer = choice === currentItem.label
                   const isSelected = choice === selectedChoice
                   // Only reveal the correct answer once the learner actually
@@ -621,6 +647,8 @@ export default function Lesson() {
                       key={choice}
                       type="button"
                       $state={state}
+                      $i={i}
+                      data-sfx="off"
                       disabled={choiceFeedback === 'correct'}
                       onClick={() => handleChoiceClick(choice)}
                     >

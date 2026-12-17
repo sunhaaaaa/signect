@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import { useNavigate } from 'react-router-dom'
+import { enterUp } from '../styles/motion'
 import { Card } from '../components/ui/Card'
 import { PixelMascot } from '../components/brand/PixelMascot'
 import { useAuth } from '../hooks/useAuth'
@@ -34,11 +35,13 @@ import {
 // breakpoint below so the whole page switches modes at the same point.
 const DESKTOP = '900px'
 
-const Section = styled.div`
+const Section = styled.div<{ $i?: number }>`
   margin-top: ${({ theme }) => theme.space.lg};
+  ${({ $i = 1 }) => enterUp($i, 0.08)}
 `
 
 const HeroCard = styled(Card)`
+  ${enterUp(0)}
   display: flex;
   flex-direction: column;
 
@@ -570,7 +573,7 @@ export default function MyPage() {
         </StreakBlock>
       </HeroCard>
 
-      <Section>
+      <Section $i={1}>
         <Card>
           <SectionTitle>학습 통계</SectionTitle>
           <MiniStats style={{ marginTop: 14 }}>
@@ -584,7 +587,7 @@ export default function MyPage() {
         </Card>
       </Section>
 
-      <Section>
+      <Section $i={2}>
         <Grid>
           <Card>
             <CardHead>

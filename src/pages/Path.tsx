@@ -1,13 +1,20 @@
 import { useEffect, useMemo } from 'react'
-import styled, { css } from 'styled-components'
+import styled, { css, keyframes } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/ui/Card'
+import { enterUp, enterPop } from '../styles/motion'
 import { useAuth } from '../hooks/useAuth'
 import { useSignReferences } from '../hooks/useSignReferences'
 import { buildLevelPath } from '../lib/levelPath'
 import { useProgress } from '../hooks/useProgress'
 
+const currentPulse = keyframes`
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 201, 60, 0.55); }
+  50% { box-shadow: 0 0 0 14px rgba(255, 201, 60, 0); }
+`
+
 const StatCard = styled.div`
+  ${enterUp(0)}
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -84,7 +91,8 @@ const StartPill = styled.button<{ $side: 'left' | 'right' }>`
   }
 `
 
-const PathRowWrap = styled.div`
+const PathRowWrap = styled.div<{ $i: number }>`
+  ${({ $i }) => enterPop(Math.min($i, 8), 0.06)}
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -120,6 +128,12 @@ const PathNodeButton = styled.button<{ $state: 'done' | 'current' | 'locked' }>`
   box-shadow: ${({ theme, $state }) =>
     $state === 'locked' ? 'none' : $state === 'current' ? theme.shadow.glowGold : theme.shadow.cardSm};
   opacity: ${({ $state }) => ($state === 'locked' ? 0.45 : 1)};
+  ${({ $state }) =>
+    $state === 'current'
+      ? css`
+          animation: ${currentPulse} 1.8s ease-out infinite;
+        `
+      : ''}
   cursor: ${({ $state }) => ($state === 'locked' ? 'not-allowed' : 'pointer')};
   transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
 
@@ -203,7 +217,7 @@ export default function Path() {
           const offset = [0, 46, 0, -46][globalIndex % 4]
 
           return (
-            <PathRowWrap key={node.id}>
+            <PathRowWrap key={node.id} $i={i}>
               {i > 0 && <PathConnector $filled={visible[i - 1].done} />}
               <div style={{ transform: `translateX(${offset}px)`, marginBottom: 24 }}>
                 <NodeWrap>

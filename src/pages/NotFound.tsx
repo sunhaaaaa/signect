@@ -30,7 +30,7 @@ const Message = styled.p`
 export default function NotFound() {
   return (
     <Wrap>
-      <PixelMascot size={88} />
+      <PixelMascot size={110} waving />
       <Code>404</Code>
       <Message>페이지를 찾을 수 없어요.</Message>
       {/* Render the button AS the link — a <button> nested in an <a> is

@@ -30,9 +30,9 @@ export const theme = {
     error: '#E5383B',
   },
   radius: {
-    sm: '14px',
-    md: '20px',
-    lg: '28px',
+    sm: '16px',
+    md: '24px',
+    lg: '36px',
     pill: '999px',
   },
   shadow: {
@@ -44,7 +44,10 @@ export const theme = {
     glowGold: '0 10px 24px rgba(255, 201, 60, 0.35)',
   },
   fonts: {
-    heading: "'Gothic A1', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif",
+    // Jua: a rounded-terminal Korean display face, there for the soft,
+    // bubbly feel. It ships a single weight, so GlobalStyle turns off
+    // synthesized bold (the faux-bold smear it would otherwise get).
+    heading: "'Jua', 'Gothic A1', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif",
     body: "'Gothic A1', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif",
   },
   // A single deliberate type scale — every heading/label in the app should

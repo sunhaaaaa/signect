@@ -18,7 +18,7 @@ import { markMastered, toggleWordListEntry, isInWordList, loadProgress, mastered
 import { SignAnimationPlayer } from '../components/learn/SignAnimationPlayer'
 import { StaticHandGuide } from '../components/learn/StaticHandGuide'
 import { PracticeStage } from '../components/learn/PracticeStage'
-import { MatchCelebration } from '../components/learn/MatchCelebration'
+import { MatchCelebration, MatchMiss } from '../components/learn/MatchCelebration'
 import { PixelGlyph, TOPIC_ICON_KIND, topicGlyphKind } from '../components/brand/PixelTopicIcon'
 import { koCollator } from '../lib/collator'
 import {
@@ -209,11 +209,16 @@ const HeaderProgressTrack = styled.div`
 const StagePop = styled.div`
   animation: ${popIn} 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.1s both;
   flex: 1 1 auto;
-  min-height: 220px;
+  /* The guide video is the thing being imitated, so it must stay readable:
+     it used to get only whatever viewport height was left after the header,
+     title, hints and buttons (~130px on a laptop window). Keep it at roughly
+     the size of 수어 꼬들's camera panel; the page scrolls if the window is shorter. */
+  min-height: clamp(320px, 34vw, 460px);
   overflow: hidden;
 
   @media (max-width: 720px) {
     flex: none;
+    min-height: 0;
     overflow: visible;
   }
 `
@@ -236,11 +241,14 @@ const HeaderProgressFill = styled.div<{ $pct: number }>`
 `
 
 // See HandCameraPanel.tsx's identical correctPulse for why this is a
-// single-shot animation rather than an infinite one.
+// single-shot animation rather than an infinite one. The ring is drawn INSIDE
+// the box (inset) — an outer box-shadow was clipped by StagePop's
+// overflow:hidden on the top/right/bottom edges, so the green/red frame never
+// lined up with the guide panel beside it.
 const correctPulse = keyframes`
-  0% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0.5); }
-  45% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 16px rgba(52, 199, 89, 0.18); }
-  100% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0); }
+  0% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 0 0 rgba(52, 199, 89, 0.4); }
+  45% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 28px 6px rgba(52, 199, 89, 0.38); }
+  100% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 0 0 rgba(52, 199, 89, 0); }
 `
 
 const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
@@ -253,15 +261,24 @@ const CameraBox = styled.div<{ $status: 'idle' | 'correct' | 'incorrect' }>`
   align-items: center;
   justify-content: center;
   border-radius: ${({ theme }) => theme.radius.lg};
-  box-shadow: 0 0 0 4px
-    ${({ $status, theme }) =>
-      $status === 'correct'
-        ? theme.colors.success
-        : $status === 'incorrect'
-          ? theme.colors.error
-          : 'transparent'};
-  transition: box-shadow 0.2s ease;
-  animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 4px
+      ${({ $status, theme }) =>
+        $status === 'correct'
+          ? theme.colors.success
+          : $status === 'incorrect'
+            ? theme.colors.error
+            : 'transparent'};
+    transition: box-shadow 0.2s ease;
+    animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
+  }
 
   /* Stacked layout: the parent has no fixed height, so 100% collapsed the
      idle camera panel to a ~70px sliver. Give it a real 4:3 frame. */
@@ -1019,6 +1036,7 @@ export default function Learn() {
 
           <StagePop>
           <PracticeStage
+            equalWidth
             cameraLabel="내 카메라"
             guideLabel="가이드 영상"
             camera={
@@ -1038,18 +1056,19 @@ export default function Learn() {
                 {isActive && !isModelLoading && isWordTab && attempt?.isMatch && (
                   <MatchCelebration score={attempt.score} />
                 )}
-                {isActive && !isModelLoading && !(isWordTab && attempt?.isMatch) && (
+                {isActive && !isModelLoading && isWordTab && attempt && !attempt.isMatch && (
+                  <MatchMiss score={attempt.score} />
+                )}
+                {isActive && !isModelLoading && !(isWordTab && attempt) && (
                   <ScoreBadge $status={status}>
                     {isWordTab
                       ? !hasReference
                         ? '레퍼런스 없음'
                         : motion.isRecording
                           ? `녹화 중... (${motion.sequence.length}프레임)`
-                          : attempt
-                            ? `일치도 ${attempt.score}%`
-                            : attemptError
-                              ? attemptError
-                              : '녹화 버튼을 눌러 시작'
+                          : attemptError
+                            ? attemptError
+                            : '녹화 버튼을 눌러 시작'
                       : !hasReference
                         ? '레퍼런스 없음'
                         : !hasHand

@@ -118,10 +118,14 @@ const GLYPHS: Record<PixelGlyphKind, React.ReactNode> = {
     </>
   ),
   hash: <path d="M9.5 3.5 7 20.5M17 3.5l-2.5 17M3.5 8.5h17M2.5 15.5h17" />,
+  // Deliberately NOT another "head circle + limbs" figure — 신체 sat right
+  // next to person/people (사람·직업/가족·관계), both already that same
+  // silhouette, so this one reads as a third near-duplicate at a glance.
+  // A spread-arms pose keeps the body subject but is actually distinct.
   hand: (
     <>
-      <circle cx="12" cy="5" r="2.6" />
-      <path d="M12 9v6.5M8 12l4-1.5 4 1.5M9 21l3-5.5 3 5.5" />
+      <circle cx="12" cy="4.6" r="2.1" />
+      <path d="M4.5 9.6h15M12 6.9v8.4M8 21l4-5.7 4 5.7" />
     </>
   ),
   cross: (
@@ -139,11 +143,17 @@ const GLYPHS: Record<PixelGlyphKind, React.ReactNode> = {
     </>
   ),
   folder: <path d="M3.5 7c0-.8.7-1.5 1.5-1.5h4.6l1.8 2H19c.8 0 1.5.7 1.5 1.5v8.5c0 .8-.7 1.5-1.5 1.5H5c-.8 0-1.5-.7-1.5-1.5V7Z" />,
+  // Was a heart balanced on a little stand — read as a trophy, not "helping
+  // hand". A wheelchair pictogram is the standard icon for 복지·장애
+  // (welfare/accessibility) and is unambiguous even at badge size.
   helpingHand: (
     <>
-      <path d="M12 9.6c-1.7-1.9-4.3-1.5-4.7.7-.4 1.8 1.1 3.1 4.7 5.5 3.6-2.4 5.1-3.7 4.7-5.5-.4-2.2-3-2.6-4.7-.7Z" />
-      <path d="M3.5 19.2c0-2.9 2.3-5 5.2-5h6.6c2.9 0 5.2 2.1 5.2 5" />
-      <path d="M3.5 19.2h2.2M18.3 19.2h2.2" />
+      <circle cx="16.2" cy="5.2" r="1.8" />
+      <path d="M16.2 7.3v2.6l-3.4 1.4" />
+      <path d="M13.8 10.1h5.4l2.3 6.5" />
+      <path d="M9.8 10.4v4.8" />
+      <circle cx="9.8" cy="16" r="5.6" />
+      <path d="M9.8 16 13.8 10.9" />
     </>
   ),
   graduationCap: (

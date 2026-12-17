@@ -3,6 +3,9 @@ import styled from 'styled-components'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { ErrorBoundary } from '../ErrorBoundary'
+import { SoundToggle } from '../ui/SoundToggle'
+import { useGlobalTapSound } from '../../hooks/useSound'
+import { fadeIn } from '../../styles/motion'
 
 const Shell = styled.div`
   display: flex;
@@ -43,6 +46,14 @@ function titleFor(pathname: string) {
   return hit ? `${hit[1]} · Signect` : DEFAULT_TITLE
 }
 
+// Opacity only, deliberately: Learn/Lesson measure their stage height from
+// getBoundingClientRect().top once on mount, so a translate/scale on this
+// wrapper would skew that measurement. Pages add their own transform-based
+// entrances (enterUp) on elements that aren't measured.
+const PageFade = styled.div`
+  animation: ${fadeIn} 0.32s ease-out backwards;
+`
+
 const PageFallback = styled.div`
   display: flex;
   align-items: center;
@@ -55,6 +66,7 @@ const PageFallback = styled.div`
 export function Layout() {
   const location = useLocation()
   const isHome = location.pathname === '/'
+  useGlobalTapSound()
 
   useEffect(() => {
     document.title = titleFor(location.pathname)
@@ -66,13 +78,17 @@ export function Layout() {
       <Main $flush={isHome}>
         {/* Keyed by path so a crash on one page doesn't keep showing the
             fallback after the user navigates elsewhere — remounts the
-            boundary (clearing hasError) on every route change. */}
-        <ErrorBoundary key={location.pathname}>
-          <Suspense fallback={<PageFallback role="status">불러오는 중이에요…</PageFallback>}>
-            <Outlet />
-          </Suspense>
-        </ErrorBoundary>
+            boundary (clearing hasError) on every route change. The same key
+            replays the page fade-in on every navigation. */}
+        <PageFade key={location.pathname}>
+          <ErrorBoundary>
+            <Suspense fallback={<PageFallback role="status">불러오는 중이에요…</PageFallback>}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
+        </PageFade>
       </Main>
+      <SoundToggle />
     </Shell>
   )
 }

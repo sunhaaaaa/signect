@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { GameShell } from './GameShell'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,9 @@ import { useSignReferences } from '../../hooks/useSignReferences'
 import { useSignRecognition } from '../../hooks/useSignRecognition'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
 import { recordSudokuClear } from '../../lib/progressStore'
+import { playSfx, haptic } from '../../lib/sfx'
+import { Confetti } from '../../components/ui/Confetti'
+import { popIn } from '../../styles/motion'
 import { generateSolvedGrid, makePuzzle, isBoardComplete, type Difficulty, type Grid } from '../../lib/sudoku'
 
 function createGame(difficulty: Difficulty) {
@@ -35,6 +38,7 @@ const Cell = styled.button<{
   $wrong: boolean
   $thickRight: boolean
   $thickBottom: boolean
+  $filled: boolean
 }>`
   aspect-ratio: 1;
   display: flex;
@@ -50,6 +54,13 @@ const Cell = styled.button<{
   border-bottom-width: ${({ $thickBottom }) => ($thickBottom ? '2px' : '1px')};
   border-right-color: ${({ theme }) => theme.colors.primarySoft};
   border-bottom-color: ${({ theme }) => theme.colors.primarySoft};
+  transition: background 0.15s ease;
+  ${({ $filled }) =>
+    $filled
+      ? css`
+          animation: ${popIn} 0.28s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+        `
+      : ''}
 
   /* Board clips overflow (rounded corners), so draw the keyboard ring inside the cell. */
   &:focus-visible {
@@ -125,6 +136,7 @@ const DifficultyButton = styled.button<{ $active: boolean }>`
 `
 
 const WinBanner = styled(Card)`
+  animation: ${popIn} 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3);
   margin-top: ${({ theme }) => theme.space.md};
   text-align: center;
   box-shadow: ${({ theme }) => theme.shadow.glowAccent};
@@ -150,6 +162,7 @@ export default function SignSudoku() {
   const [selected, setSelected] = useState<[number, number] | null>(null)
   const { solution, puzzle, board } = game
   const clearedRef = useRef(false)
+  const [burst, setBurst] = useState(0)
 
   const newGame = (nextDifficulty: Difficulty) => {
     setDifficulty(nextDifficulty)
@@ -160,6 +173,11 @@ export default function SignSudoku() {
 
   const setCell = (row: number, col: number, value: number) => {
     if (puzzle[row][col] !== 0) return
+    if (value !== 0) {
+      const right = value === solution[row][col]
+      playSfx(right ? 'pop' : 'wrong')
+      if (!right) haptic([25, 35, 25])
+    }
     setGame((g) => {
       const nextBoard: Grid = g.board.map((r) => [...r])
       nextBoard[row][col] = value
@@ -173,6 +191,8 @@ export default function SignSudoku() {
     if (isWin && !clearedRef.current) {
       clearedRef.current = true
       recordSudokuClear()
+      playSfx('success')
+      setBurst((b) => b + 1)
     }
   }, [isWin])
 
@@ -203,6 +223,8 @@ export default function SignSudoku() {
           : '손을 보여주세요'
 
   return (
+    <>
+    {burst > 0 && <Confetti burstKey={burst} count={56} />}
     <GameShell
       title="지숫자 스도쿠"
       boardWidth="compact"
@@ -224,7 +246,8 @@ export default function SignSudoku() {
                 const wrong = value !== 0 && value !== solution[r][c]
                 return (
                   <Cell
-                    key={`${r}-${c}`}
+                    key={`${r}-${c}-${value}`}
+                    $filled={!given && value !== 0}
                     $given={given}
                     $selected={selected?.[0] === r && selected?.[1] === c}
                     $wrong={wrong}
@@ -287,5 +310,6 @@ export default function SignSudoku() {
         </Card>
       </div>
     </GameShell>
+    </>
   )
 }

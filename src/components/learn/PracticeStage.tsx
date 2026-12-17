@@ -23,8 +23,8 @@ const StageGrid = styled.div`
   }
 `
 
-const GuideColumn = styled.div`
-  flex: 1.7 1 0;
+const GuideColumn = styled.div<{ $equal: boolean }>`
+  flex: ${({ $equal }) => ($equal ? '1 1 0' : '1.7 1 0')};
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -75,15 +75,18 @@ export function PracticeStage({
   cameraLabel,
   guide,
   guideLabel,
+  equalWidth = false,
 }: {
   camera: React.ReactNode
   cameraLabel: string
   guide: React.ReactNode
   guideLabel: string
+  /** Give the guide and the camera the same width (Learn's practice screen), instead of the guide-as-hero 1.7 : 1 split. */
+  equalWidth?: boolean
 }) {
   return (
     <StageGrid>
-      <GuideColumn>
+      <GuideColumn $equal={equalWidth}>
         <GuideLabel>{guideLabel}</GuideLabel>
         <StageContent>{guide}</StageContent>
       </GuideColumn>

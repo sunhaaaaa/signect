@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css, keyframes } from 'styled-components'
 import { GameShell } from './GameShell'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,9 +10,12 @@ import { useSignReferences } from '../../hooks/useSignReferences'
 import { useSignRecognition } from '../../hooks/useSignRecognition'
 import { useStudyTimer } from '../../hooks/useStudyTimer'
 import { recordKkoddleWin } from '../../lib/progressStore'
-import { evaluateGuess, pickRandomWord, pickWordForSeed, todayKey, type TileState } from '../../lib/wordle'
+import { KKODDLE_FIRST_WORD, evaluateGuess, pickRandomWord, pickWordForSeed, todayKey, type TileState } from '../../lib/wordle'
 import { decomposeWord } from '../../lib/hangul'
 import { LoadFailed } from '../../components/ui/LoadFailed'
+import { playSfx, haptic } from '../../lib/sfx'
+import { Confetti } from '../../components/ui/Confetti'
+import { bump, popIn } from '../../styles/motion'
 
 const MAX_ATTEMPTS = 6
 const JAMO_LENGTH = 6 // e.g. "간편" → ㄱ,ㅏ,ㄴ,ㅍ,ㅕ,ㄴ (6) — words are picked so the total comes to exactly this
@@ -25,7 +28,17 @@ const Grid = styled.div`
   justify-content: center;
 `
 
-const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
+// Wordle-style reveal: the tile turns edge-on, swaps to its result color at
+// the midpoint (--from -> --to), and turns back.
+const flipReveal = keyframes`
+  0% { transform: perspective(260px) rotateX(0); background: var(--from); }
+  49% { transform: perspective(260px) rotateX(90deg); background: var(--from); }
+  50% { background: var(--to); }
+  100% { transform: perspective(260px) rotateX(0); background: var(--to); }
+`
+const FLIP_STEP_MS = 120
+
+const Tile = styled.div<{ $state?: TileState; $pending?: boolean; $col: number }>`
   width: 44px;
   height: 44px;
   display: flex;
@@ -48,6 +61,18 @@ const Tile = styled.div<{ $state?: TileState; $pending?: boolean }>`
   border-radius: ${({ theme }) => theme.radius.sm};
   /* Empty tiles sit on a white card: a bg-tinted fill + hairline keeps the 6x6 grid visible. */
   box-shadow: inset 0 0 0 2px ${({ $state, $pending, theme }) => ($state || $pending ? 'transparent' : theme.colors.border)};
+  ${({ $state, $pending, $col, theme }) =>
+    $state
+      ? css`
+          --from: ${theme.colors.gold};
+          --to: ${$state === 'correct' ? theme.colors.accent : $state === 'present' ? '#E8A33D' : '#B7BAD1'};
+          animation: ${flipReveal} 0.5s ease-in-out ${$col * (FLIP_STEP_MS / 1000)}s both;
+        `
+      : $pending
+        ? css`
+            animation: ${bump} 0.22s ease-out;
+          `
+        : ''}
 `
 
 const Legend = styled.div`
@@ -75,6 +100,7 @@ const LegendSwatch = styled.span<{ $color: string }>`
 `
 
 const Message = styled.p<{ $tone: 'error' | 'success' | 'muted' }>`
+  animation: ${popIn} 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.2) backwards;
   text-align: center;
   font-size: ${({ theme }) => theme.fontSize.body};
   margin: ${({ theme }) => theme.space.sm} 0 0;
@@ -120,7 +146,8 @@ export default function SignKkoddle() {
 
   useEffect(() => {
     if (wordPool.length > 0 && !target) {
-      setTarget(pickWordForSeed(wordPool, todayKey()))
+      // First game is always KKODDLE_FIRST_WORD; "새 단어로 다시하기" then draws random words.
+      setTarget(decomposeWord(KKODDLE_FIRST_WORD)?.length === JAMO_LENGTH ? KKODDLE_FIRST_WORD : pickWordForSeed(wordPool, todayKey()))
     }
   }, [wordPool, target])
 
@@ -129,6 +156,16 @@ export default function SignKkoddle() {
   const isWin = guesses.some((g) => tokensEqual(g, targetTokens))
   const isLose = !isWin && guesses.length >= MAX_ATTEMPTS
   const isOver = isWin || isLose
+
+  const [burst, setBurst] = useState(0)
+  const timersRef = useRef<number[]>([])
+  useEffect(() => {
+    const timers = timersRef
+    return () => timers.current.forEach((t) => window.clearTimeout(t))
+  }, [])
+  const later = (ms: number, fn: () => void) => {
+    timersRef.current.push(window.setTimeout(fn, ms))
+  }
 
   const wonRef = useRef(false)
   useEffect(() => {
@@ -150,6 +187,7 @@ export default function SignKkoddle() {
 
   const commitRecognizedJamo = () => {
     if (!canFillMore || !recognizedJamo) return
+    playSfx('pop')
     setCurrentGuess((prev) => [...prev, recognizedJamo])
     setMessage(null)
   }
@@ -165,12 +203,28 @@ export default function SignKkoddle() {
       setMessage({ text: `지문자 ${JAMO_LENGTH}개를 다 채운 뒤 확인을 누르세요`, tone: 'error' })
       return
     }
+    const won = tokensEqual(currentGuess, targetTokens)
+    const lastAttempt = guesses.length + 1 >= MAX_ATTEMPTS
+    for (let c = 0; c < JAMO_LENGTH; c++) later(c * FLIP_STEP_MS + 120, () => playSfx('flip'))
+    later(JAMO_LENGTH * FLIP_STEP_MS + 300, () => {
+      if (won) {
+        playSfx('success')
+        setBurst((b) => b + 1)
+      } else if (lastAttempt) {
+        playSfx('wrong')
+        haptic([30, 40, 30])
+      } else {
+        playSfx('pop')
+      }
+    })
     setGuesses((prev) => [...prev, currentGuess])
     setCurrentGuess([])
     setMessage(null)
   }
 
   const newGame = () => {
+    timersRef.current.forEach((t) => window.clearTimeout(t))
+    timersRef.current = []
     setTarget(pickRandomWord(wordPool, target))
     setGuesses([])
     setCurrentGuess([])
@@ -191,6 +245,8 @@ export default function SignKkoddle() {
           : '손을 보여주세요'
 
   return (
+    <>
+    {burst > 0 && <Confetti burstKey={burst} count={56} />}
     <GameShell
       title="수어 꼬들"
       boardWidth="compact"
@@ -234,6 +290,7 @@ export default function SignKkoddle() {
                     {Array.from({ length: JAMO_LENGTH }).map((_, c) => (
                       <Tile
                         key={c}
+                        $col={c}
                         $state={tiles?.[c]}
                         $pending={!isSubmitted && !!rowTokens && c < rowTokens.length}
                       >
@@ -248,7 +305,7 @@ export default function SignKkoddle() {
               {isWin && <Message $tone="success">🎉 정답입니다! "{target}"</Message>}
               {isLose && <Message $tone="error">아쉬워요, 정답은 "{target}" 였습니다.</Message>}
               <AttemptCount>
-                {guesses.length} / {MAX_ATTEMPTS}번 시도 · 매일 자정에 새 단어로 초기화됩니다
+                {guesses.length} / {MAX_ATTEMPTS}번 시도
               </AttemptCount>
             </>
           )}
@@ -292,5 +349,6 @@ export default function SignKkoddle() {
         </Card>
       </div>
     </GameShell>
+    </>
   )
 }

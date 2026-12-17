@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { GameShell } from './GameShell'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -10,6 +10,12 @@ import { useStudyTimer } from '../../hooks/useStudyTimer'
 import { loadProgress, masteredWordLabels, recordQuizResult } from '../../lib/progressStore'
 import { LoadFailed } from '../../components/ui/LoadFailed'
 import { QUIZ_ROUNDS, pickQuizWords } from '../../lib/quizWords'
+import { playSfx, haptic } from '../../lib/sfx'
+import { speak, stopSpeaking, correctLine, wrongLine, resultLine } from '../../lib/tts'
+import { Confetti } from '../../components/ui/Confetti'
+import { bump, enterPop, enterUp, popIn, shake } from '../../styles/motion'
+
+const AUTO_ADVANCE_MS = 1100
 
 function shuffled<T>(arr: T[]): T[] {
   const out = [...arr]
@@ -46,6 +52,7 @@ const ResultScore = styled.div`
   font-size: ${({ theme }) => theme.fontSize.display};
   color: ${({ theme }) => theme.colors.accentInk};
   margin-bottom: ${({ theme }) => theme.space.sm};
+  animation: ${popIn} 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.3) 0.1s backwards;
 `
 
 const ResultDots = styled.div`
@@ -55,11 +62,19 @@ const ResultDots = styled.div`
   margin: ${({ theme }) => theme.space.md} 0;
 `
 
-const ResultDot = styled.span<{ $solved: boolean }>`
+const ResultDot = styled.span<{ $solved: boolean; $i: number }>`
   width: 20px;
   height: 20px;
   border-radius: 50%;
   background: ${({ theme, $solved }) => ($solved ? theme.colors.success : theme.colors.border)};
+  ${({ $i }) => enterPop($i, 0.09)}
+`
+
+const ResultActions = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.sm};
 `
 
 const QuizQuestion = styled.p`
@@ -81,7 +96,7 @@ const ChoiceGrid = styled.div`
   }
 `
 
-const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
+const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong'; $i: number }>`
   padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.sm};
   font-family: ${({ theme }) => theme.fonts.body};
   font-weight: 700;
@@ -92,7 +107,18 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
     $state === 'correct' ? theme.colors.success : $state === 'wrong' ? theme.colors.error : theme.colors.surface};
   color: ${({ theme, $state }) => ($state === 'wrong' ? '#fff' : theme.colors.text)};
   box-shadow: ${({ theme }) => theme.shadow.cardSm};
-  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease;
+  ${({ $state, $i }) =>
+    $state === 'wrong'
+      ? css`
+          animation: ${shake} 0.42s ease-in-out;
+        `
+      : $state === 'correct'
+        ? css`
+            animation: ${bump} 0.45s ease-out;
+            box-shadow: 0 0 0 4px rgba(52, 199, 89, 0.28);
+          `
+        : enterPop($i, 0.07)}
 
   &:active:not(:disabled) {
     transform: scale(0.96);
@@ -101,6 +127,28 @@ const ChoiceButton = styled.button<{ $state: 'idle' | 'correct' | 'wrong' }>`
   &:disabled {
     cursor: not-allowed;
   }
+`
+
+const Feedback = styled.p<{ $good?: boolean }>`
+  font-size: ${({ theme }) => theme.fontSize.body};
+  font-weight: 800;
+  text-align: center;
+  margin: 0;
+  color: ${({ theme, $good }) => ($good ? theme.colors.accentInk : theme.colors.error)};
+  ${enterUp(0)}
+`
+
+// Reserves the feedback line's height so picking an answer doesn't resize the
+// card — with no button below to anchor it, the jump would read as a glitch.
+const FeedbackSlot = styled.div`
+  min-height: 1.6em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`
+
+const QuestionCard = styled(Card)`
+  ${enterUp(1)}
 `
 
 export default function WordQuiz() {
@@ -114,8 +162,15 @@ export default function WordQuiz() {
   // (단어장 + words they already learned); the rest are topped-up random words.
   const [ownCount, setOwnCount] = useState(0)
   const [roundIndex, setRoundIndex] = useState(0)
+  // First-try results for sessionWords — this is the score. A wrong first pick
+  // doesn't block the quiz: it moves on, and the misses are replayed afterwards
+  // as a review pass (reviewWords), which never changes the score.
   const [roundSolved, setRoundSolved] = useState<boolean[]>([])
+  const [reviewWords, setReviewWords] = useState<string[] | null>(null)
   const [finished, setFinished] = useState(false)
+  const [burst, setBurst] = useState(0)
+
+  useEffect(() => () => stopSpeaking(), [])
 
   const startSession = () => {
     const progress = loadProgress()
@@ -128,6 +183,13 @@ export default function WordQuiz() {
     setOwnCount(fromOwn)
     setRoundIndex(0)
     setRoundSolved(words.map(() => false))
+    setReviewWords(null)
+    setFinished(false)
+  }
+
+  const startReview = () => {
+    setReviewWords(sessionWords.filter((_, i) => !roundSolved[i]))
+    setRoundIndex(0)
     setFinished(false)
   }
 
@@ -136,7 +198,9 @@ export default function WordQuiz() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allLabels.length])
 
-  const currentWord = sessionWords[roundIndex]
+  const inReview = reviewWords !== null
+  const queue = reviewWords ?? sessionWords
+  const currentWord = queue[roundIndex]
   const targets = useMemo(
     () => (currentWord ? wordRefs.filter((r) => r.label === currentWord) : []),
     [wordRefs, currentWord],
@@ -173,30 +237,71 @@ export default function WordQuiz() {
     setWrongChoices([])
     setChoiceFeedback(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roundIndex, currentWord])
+  }, [roundIndex, currentWord, reviewWords])
+
+  // First pass: one guess per question, a miss moves on. Review pass: keep
+  // guessing until it's right, so the learner leaves each missed word knowing it.
+  const missedAndMovingOn = choiceFeedback === 'incorrect' && !inReview
+  const canAdvance = choiceFeedback === 'correct' || missedAndMovingOn
 
   const handleChoiceClick = (choice: string) => {
-    if (!currentWord || choiceFeedback === 'correct' || roundSolved[roundIndex]) return
+    if (!currentWord || choiceFeedback === 'correct' || missedAndMovingOn) return
     if (wrongChoices.includes(choice)) return
     const matched = choice === currentWord
     if (!matched) setWrongChoices((prev) => [...prev, choice])
     setChoiceFeedback(matched ? 'correct' : 'incorrect')
     recordQuizResult(matched)
     if (matched) {
-      setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
+      if (!inReview) setRoundSolved((prev) => prev.map((solved, i) => (i === roundIndex ? true : solved)))
+      playSfx('correct')
+      haptic(18)
+      setBurst((b) => b + 1)
+      speak(`${correctLine(roundIndex)} ${currentWord}`)
+    } else {
+      playSfx('wrong')
+      haptic([30, 40, 30])
+      speak(wrongLine(roundIndex + wrongChoices.length))
     }
   }
 
   const goNext = () => {
-    if (roundIndex + 1 >= sessionWords.length) {
+    stopSpeaking()
+    playSfx('whoosh')
+    if (roundIndex + 1 >= queue.length) {
       setFinished(true)
     } else {
       setRoundIndex((i) => i + 1)
     }
   }
 
+  // Advance on its own once the pick's feedback has had a moment to land, so
+  // there's no "next" tap after every answer.
+  useEffect(() => {
+    if (!canAdvance) return
+    const timer = window.setTimeout(goNext, AUTO_ADVANCE_MS)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAdvance, roundIndex, reviewWords])
+
+  // 결과 화면 — 점수에 맞는 효과음·음성·색종이.
+  useEffect(() => {
+    if (!finished || sessionWords.length === 0) return
+    if (inReview) {
+      // Score is unchanged by the review, so celebrate finishing it instead of re-announcing it.
+      playSfx('success')
+      setBurst((b) => b + 1)
+      return
+    }
+    const solved = roundSolved.filter(Boolean).length
+    const good = solved / sessionWords.length >= 0.6
+    playSfx(good ? 'success' : 'pop')
+    if (good) setBurst((b) => b + 1)
+    speak(resultLine(solved, sessionWords.length))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished])
+
   const solvedCount = roundSolved.filter(Boolean).length
-  const isLastRound = roundIndex + 1 >= sessionWords.length
+  const missedCount = sessionWords.length - solvedCount
 
   if (isLoading) {
     return (
@@ -224,6 +329,7 @@ export default function WordQuiz() {
 
   if (finished) {
     return (
+      <>
       <GameShell
         title="맞춤형 단어 퀴즈"
         camera={<></>}
@@ -241,33 +347,49 @@ export default function WordQuiz() {
             </p>
             <ResultDots>
               {roundSolved.map((solved, i) => (
-                <ResultDot key={i} $solved={solved} />
+                <ResultDot key={i} $solved={solved} $i={i} />
               ))}
             </ResultDots>
-            <Button onClick={startSession}>다시 도전하기</Button>
+            {inReview && (
+              <p style={{ color: '#6B7290', fontSize: 13 }}>틀렸던 {missedCount}문제를 다시 풀어 모두 맞혔어요! 🎉</p>
+            )}
+            <ResultActions>
+              {!inReview && missedCount > 0 && (
+                <Button onClick={startReview}>틀린 문제 다시 풀기 ({missedCount})</Button>
+              )}
+              <Button $variant={!inReview && missedCount > 0 ? 'secondary' : 'primary'} onClick={startSession}>
+                새 퀴즈 도전하기
+              </Button>
+            </ResultActions>
           </ResultCard>
         }
       />
+      {burst > 0 && <Confetti burstKey={burst} count={48} />}
+      </>
     )
   }
 
   return (
+    <>
     <GameShell
       title="맞춤형 단어 퀴즈"
       boardWidth="even"
       actions={
         <RoundBadge>
-          {roundIndex + 1} / {sessionWords.length}
+          {inReview && '복습 '}
+          {roundIndex + 1} / {queue.length}
         </RoundBadge>
       }
       board={
         <div>
           <SourceNote>
-            {ownCount >= QUIZ_ROUNDS
-              ? '📖 단어장 · 배운 단어에서 출제'
-              : ownCount > 0
-                ? '📖 단어장 · 배운 단어 + 🎲 새 단어'
-                : '🎲 전체 단어 중 무작위 출제'}
+            {inReview
+              ? '🔁 틀렸던 문제를 다시 풀어봐요'
+              : ownCount >= QUIZ_ROUNDS
+                ? '📖 단어장 · 배운 단어에서 출제'
+                : ownCount > 0
+                  ? '📖 단어장 · 배운 단어 + 🎲 새 단어'
+                  : '🎲 전체 단어 중 무작위 출제'}
           </SourceNote>
           {animationSignId ? (
             <SignAnimationPlayer signId={animationSignId} label="?" />
@@ -281,10 +403,10 @@ export default function WordQuiz() {
         </div>
       }
       camera={
-        <Card>
+        <QuestionCard key={`${inReview ? 'r' : 'q'}${roundIndex}`}>
           <QuizQuestion>이 수어는 무슨 뜻일까요?</QuizQuestion>
           <ChoiceGrid>
-            {choices.map((choice) => {
+            {choices.map((choice, i) => {
               const isWrongPick = wrongChoices.includes(choice)
               // The right answer is only revealed once the learner actually
               // picks it — a wrong pick must not hand it over.
@@ -295,7 +417,9 @@ export default function WordQuiz() {
                   key={choice}
                   type="button"
                   $state={state}
-                  disabled={choiceFeedback === 'correct' || isWrongPick}
+                  $i={i}
+                  data-sfx="off"
+                  disabled={choiceFeedback === 'correct' || missedAndMovingOn || isWrongPick}
                   onClick={() => handleChoiceClick(choice)}
                 >
                   {choice}
@@ -303,21 +427,22 @@ export default function WordQuiz() {
               )
             })}
           </ChoiceGrid>
-          {choiceFeedback === 'incorrect' && (
-            <p style={{ color: '#6B7290', fontSize: 13, textAlign: 'center', margin: '0 0 12px' }}>
-              아쉬워요! 다시 골라보세요.
-            </p>
-          )}
-          {choiceFeedback === 'correct' && (
-            <p style={{ color: '#6B7290', fontSize: 13, textAlign: 'center', margin: '0 0 12px' }}>
-              정답이에요! &ldquo;{currentWord}&rdquo;
-            </p>
-          )}
-          <Button style={{ width: '100%' }} disabled={!choiceFeedback} onClick={goNext}>
-            {isLastRound ? '결과 보기 →' : '다음 문제 →'}
-          </Button>
-        </Card>
+          <FeedbackSlot>
+            {choiceFeedback === 'incorrect' && (
+              <Feedback key={wrongChoices.length} role="status">
+                {inReview ? '아쉬워요! 다시 골라보세요.' : '아쉬워요! 마지막에 다시 풀어볼 수 있어요.'}
+              </Feedback>
+            )}
+            {choiceFeedback === 'correct' && (
+              <Feedback $good role="status">
+                🎉 정답이에요! &ldquo;{currentWord}&rdquo;
+              </Feedback>
+            )}
+          </FeedbackSlot>
+        </QuestionCard>
       }
     />
+    {burst > 0 && <Confetti burstKey={burst} count={choiceFeedback === 'correct' ? 26 : 36} />}
+    </>
   )
 }

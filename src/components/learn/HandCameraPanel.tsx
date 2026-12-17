@@ -9,9 +9,9 @@ import { Button } from '../ui/Button'
 // correct persists across many frames, so continuous-recognition callers
 // (the games) don't get a looping distraction.
 const correctPulse = keyframes`
-  0% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0.5); }
-  45% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 16px rgba(52, 199, 89, 0.18); }
-  100% { box-shadow: 0 0 0 4px rgba(52, 199, 89, 1), 0 0 0 4px rgba(52, 199, 89, 0); }
+  0% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 0 0 rgba(52, 199, 89, 0.4); }
+  45% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 28px 6px rgba(52, 199, 89, 0.38); }
+  100% { box-shadow: inset 0 0 0 4px rgba(52, 199, 89, 1), inset 0 0 0 0 rgba(52, 199, 89, 0); }
 `
 
 const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect'; $fillHeight: boolean }>`
@@ -23,15 +23,25 @@ const Box = styled.div<{ $status: 'idle' | 'correct' | 'incorrect'; $fillHeight:
   align-items: center;
   justify-content: center;
   border-radius: ${({ theme }) => theme.radius.lg};
-  box-shadow: 0 0 0 4px
-    ${({ $status, theme }) =>
-      $status === 'correct'
-        ? theme.colors.success
-        : $status === 'incorrect'
-          ? theme.colors.error
-          : 'transparent'};
-  transition: box-shadow 0.2s ease;
-  animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
+
+  /* Ring drawn inside the box so a parent's overflow can never clip it. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 4px
+      ${({ $status, theme }) =>
+        $status === 'correct'
+          ? theme.colors.success
+          : $status === 'incorrect'
+            ? theme.colors.error
+            : 'transparent'};
+    transition: box-shadow 0.2s ease;
+    animation: ${({ $status }) => ($status === 'correct' ? correctPulse : 'none')} 0.6s ease-out;
+  }
 `
 
 const Video = styled.video`

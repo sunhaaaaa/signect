@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 import { useNavigate } from 'react-router-dom'
 import { Card } from '../../components/ui/Card'
+import { enterUp } from '../../styles/motion'
 import { Button } from '../../components/ui/Button'
 import { PixelGlyph, type PixelGlyphKind } from '../../components/brand/PixelTopicIcon'
 
@@ -50,7 +51,12 @@ const GameIcon = styled.div<{ $variant: 'primary' | 'accent' | 'secondary' }>`
 // Kkoddle resets once a day (like the streak/daily-quest loop elsewhere in
 // the app), so it's the one game worth surfacing as a habit rather than a
 // pick-anytime option — a wider card up top instead of a third equal tile.
+const GameCard = styled(Card)<{ $i: number }>`
+  ${({ $i }) => enterUp($i, 0.08)}
+`
+
 const FeaturedCard = styled(Card)`
+  ${enterUp(0)}
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -180,9 +186,9 @@ export default function GamesHome() {
       </FeaturedCard>
 
       <SecondaryGrid>
-        {rest.map((g) => {
+        {rest.map((g, i) => {
           return (
-            <Card key={g.title}>
+            <GameCard key={g.title} $i={i + 1}>
               <GameIcon $variant={g.variant}>
                 <PixelGlyph kind={g.icon} />
               </GameIcon>
@@ -192,7 +198,7 @@ export default function GamesHome() {
               <Button $variant={g.variant} style={{ width: '100%' }} onClick={() => navigate(g.path)}>
                 게임 시작 →
               </Button>
-            </Card>
+            </GameCard>
           )
         })}
       </SecondaryGrid>

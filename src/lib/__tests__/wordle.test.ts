@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateGuess, pickRandomWord, pickWordForSeed } from '../wordle'
+import { KKODDLE_FIRST_WORD, evaluateGuess, pickRandomWord, pickWordForSeed } from '../wordle'
+import { decomposeWord } from '../hangul'
 
 describe('evaluateGuess', () => {
   it('marks exact, misplaced, and missing tokens', () => {
@@ -29,5 +30,12 @@ describe('pickRandomWord', () => {
     expect(pickRandomWord(['가', '가'], '가')).toBe('가')
     expect(pickRandomWord([], '가')).toBe('')
     expect(pickRandomWord(['가'])).toBe('가')
+  })
+})
+
+describe('KKODDLE_FIRST_WORD', () => {
+  it('is 간장 and fills the 6-column board exactly', () => {
+    expect(KKODDLE_FIRST_WORD).toBe('간장')
+    expect(decomposeWord(KKODDLE_FIRST_WORD)).toEqual(['ㄱ', 'ㅏ', 'ㄴ', 'ㅈ', 'ㅏ', 'ㅇ'])
   })
 })
